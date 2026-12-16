@@ -128,7 +128,8 @@ main > section, main > form { margin: 0 auto; }
   text-shadow: 0 .07em 0 var(--ink), 0 0 .4em rgba(188,146,255,.9);
 }
 .wordmark span + span { color: var(--yellow); text-shadow: 0 .07em 0 var(--ink), 0 0 .4em rgba(255,207,34,.85); }
-.wordmark.hero { font-size: clamp(3.6em, 12vw, 9em); transform: rotate(-3deg); }
+/* Sized from the screen width so the title never pushes a phone page wider than the screen. */
+.wordmark.hero { font-size: clamp(2.2rem, 17vw, 144px); transform: rotate(-3deg); }
 .wordmark.mini { font-size: 1.5em; margin-left: .3em; }
 .title-screen { min-height: calc(100dvh - 7em); display: grid; place-items: center; text-align: center; }
 .title-screen h1 { text-shadow: none; }

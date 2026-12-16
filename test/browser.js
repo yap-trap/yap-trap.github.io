@@ -29,12 +29,22 @@ async function open(viewport, mobile) {
   page.on("console", m => { if (m.type() === "error") errors.push(m.text()); });
   return page;
 }
-const snap = async (page, name) => { if (shots) await page.screenshot({path: `${shots}/${name}.png`}); };
+// Every screen we stop on must fit its window: a page wider than a phone makes the phone zoom out.
+const snap = async (page, name) => {
+  const [wide, room] = await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
+  if (wide > room + 1) errors.push(`${name} is ${wide}px wide in a ${room}px window`);
+  if (shots) await page.screenshot({path: `${shots}/${name}.png`});
+};
 
 try {
   const tv = await open({width: 1600, height: 900}, false);
   await tv.goto(base);
   await snap(tv, "01-title");
+  // The home page on a small phone.
+  const small = await open({width: 360, height: 740}, true);
+  await small.goto(base);
+  await snap(small, "00-phone-home");
+  await small.context().close();
   await tv.click("[data-do=host]");
   await tv.waitForSelector(".lobby");
   const code = (await tv.textContent(".code")).trim();
