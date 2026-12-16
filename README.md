@@ -1,7 +1,5 @@
 # Yap Trap!
 
-**▶ Play now: [ethanstirnemann.com/yap-trap](https://ethanstirnemann.com/yap-trap/)**
-
 **How well can you fake your friends?** A party bluffing game for 3–8 players: one big screen (TV, laptop, tablet) and a phone each. No app or account needed — phones join by scanning a QR code.
 
 ![Yap Trap! logo](docs/assets/social.jpg)
@@ -56,7 +54,7 @@ npm run build       # bundle src/ → docs/game.js and docs/style.css
 npm start           # Wi-Fi server on http://localhost:4310
 npm test            # game-rule unit tests
 npm run test:browser  # full game: TV + 3 phones in Edge/Chrome (PLAYERS=8 for a full room,
-                      # BASE=https://ethanstirnemann.com/yap-trap/ to test the live site)
+                      # BASE=<deployed url> to test a live copy)
 ```
 
 Pass a folder to the browser test to save screenshots of every phase: `node test/browser.js shots`.
