@@ -1,5 +1,7 @@
 # Yap Trap!
 
+**▶ Play now: [yap-trap.github.io](https://yap-trap.github.io/)**
+
 **How well can you fake your friends?** A party bluffing game for 3–8 players: one big screen (TV, laptop, tablet) and a phone each. No app or account needed — phones join by scanning a QR code.
 
 ![Yap Trap! logo](docs/assets/social.jpg)
