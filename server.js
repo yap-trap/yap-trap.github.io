@@ -26,14 +26,14 @@ function rank({name, address}) {
 
 export function createLanServer() {
   const rooms = new Map();
-  const types = {".html":"text/html", ".js":"text/javascript", ".css":"text/css", ".svg":"image/svg+xml",
+  const types = {".mp3":"audio/mpeg", ".html":"text/html", ".js":"text/javascript", ".css":"text/css", ".svg":"image/svg+xml",
     ".png":"image/png", ".webp":"image/webp", ".jpg":"image/jpeg", ".webmanifest":"application/manifest+json", ".woff2":"font/woff2", ".txt":"text/plain"};
   const server = createServer(async (req, res) => {
     try {
       const path = new URL(req.url, "http://local").pathname;
       const file = path === "/" ? "/index.html" : path;
       const mime = types[extname(file)];
-      if (!/^\/(assets\/)?[\w.-]+$/.test(file) || !mime) throw new Error();
+      if (!/^\/((assets|voice)\/)?[\w.-]+$/.test(file) || !mime) throw new Error();
       let data = await readFile(new URL("./docs" + file, import.meta.url));
       if (file === "/index.html" && !process.env.STATIC_PREVIEW) {
         const addr = addresses()[0] || "127.0.0.1";

@@ -1,20 +1,26 @@
-// What a run is made of: Yap Trap rounds mixed with action games, and the
+// What a run is made of: bluffing rounds mixed with action games, and the
 // shop items that change how the next one plays.
 export const stages = {
-  yap:  {name: "Yap Trap",  how: "Fake an answer. Find the real one."},
+  yap:  {name: "About You", how: "Hot seat: answer for real. Everyone else: fake it!"},
+  fact: {name: "Fact or Fib", how: "The fact is real, but a word is missing. Fake it, then find it!"},
   hop:  {name: "Sky Hop",   how: "Hold left or right to steer. Climb the highest!", time: 40},
   road: {name: "Road Rush", how: "Tap to hop forward. Swipe to sidestep. Go the farthest!", time: 40},
   boss: {name: "Big Shush", how: "The final boss! Dodge its attacks, then hit it while it’s dazed.", time: 95}
 };
 export const arcade = ["hop", "road"];
 export const FINALE = "boss";
+// Bluffing rounds alternate with action games, like the acts of a show. "A" is
+// an action game (each one once, in a random order); "yap2" is the last About
+// You round, worth double. The boss always closes the show.
 export const runs = {
-  // Every run plays each action game once; runs differ in Yap Trap rounds.
-  short: {label: "Short run", yap: 2, arcade: 2},
-  full: {label: "Full run", yap: 3, arcade: 2}
+  short: {label: "Short run", order: ["yap", "A", "yap", "A", "boss"]},
+  full: {label: "Full run", order: ["yap", "A", "fact", "A", "yap2", "boss"]}
 };
 export const START_COINS = 3;
-export const INTRO = 6;
+// Seconds the intro card stays up; longer the first time a stage is taught,
+// plus a 3-2-1 countdown before the action games.
+export const INTRO = 6, TEACH = 10, COUNT = 3;
+export const FACTS_PER_ROUND = 2;
 
 export const items = {
   double:    {name: "Double Down", cost: 5, for: "any",  text: "Double points next stage"},
@@ -26,11 +32,11 @@ export const items = {
   helmet:    {name: "Helmet",      cost: 3, for: "road", text: "Shrug off one crash"},
   slowmo:    {name: "Slow-Mo",     cost: 4, for: "road", text: "Traffic moves slower for you"},
   leap:      {name: "Big Leap",    cost: 3, for: "road", text: "Jump two rows at once, 3 times"},
-  glove:     {name: "Power Glove", cost: 3, for: "boss", text: "Hit 50% harder"},
+  glove:     {name: "Big Mitt",    cost: 3, for: "boss", text: "Hit 50% harder"},
   heart:     {name: "Extra Heart", cost: 2, for: "boss", text: "Start with 4 hearts"},
   bounce:    {name: "Bounce Back", cost: 3, for: "boss", text: "Get straight back up once"}
 };
-export const shelf = kind => Object.keys(items).filter(k => items[k].for === "any" || items[k].for === kind);
+export const shelf = kind => Object.keys(items).filter(k => items[k].for === "any" || items[k].for === (kind === "fact" ? "yap" : kind));
 
 // Boss fight upgrades offered at each third of its health.
 export const boosts = {

@@ -3,7 +3,8 @@
 // from the positions phones stream in. The boss fight is simulated on the
 // screen (see boss.js) and phones act as controllers.
 import {avatar, picture, boss as bossArt, fist, itemIcon, icon} from "./art.js";
-import {rng, boosts} from "./stages.js";
+import {boosts} from "./stages.js";
+import {Sky, Road, HopRun, RoadRun, HW, COLS} from "./worlds.js";
 
 const INK = "#240d41", CREAM = "#fff9ee";
 const SEND_EVERY = .1;
@@ -123,36 +124,6 @@ function clockFrom(state) {
 }
 
 // ---------------------------------------------------------------- Sky Hop
-const HW = 100, GRAVITY = 150, JUMP = 88;
-class Sky {
-  constructor(seed) {
-    this.random = rng(seed);
-    this.list = [{x: 41, y: 0, w: 18, k: "n", i: 0}];
-    this.top = 0;
-  }
-  grow() {
-    const r = this.random, h = this.top;
-    const y = h + 8 + r() * (5 + Math.min(11, h / 45));
-    const w = Math.max(11, 18 - h / 110);
-    const roll = r();
-    const k = h < 30 ? "n" : roll < .1 ? "s" : roll < .25 ? "c" : roll < .42 ? "m" : "n";
-    const amp = k === "m" ? 8 + r() * 14 : 0;
-    const x = amp + r() * (HW - w - 2 * amp);
-    this.list.push({x, y, w, k, amp, sp: .8 + r() * .9, ph: r() * 6.3, i: this.list.length});
-    this.top = y;
-    // A crumbling cloud never stands alone: a solid one sits close by.
-    if (k === "c") {
-      const y2 = y + 2 + r() * 3;
-      this.list.push({x: (x + 30 + r() * 30) % (HW - w), y: y2, w, k: "n", i: this.list.length});
-      this.top = y2;
-    }
-  }
-  near(lo, hi) {
-    while (this.top < hi + 30) this.grow();
-    return this.list.filter(p => p.y >= lo && p.y <= hi);
-  }
-  x(p, t) { return p.k === "m" ? p.x + Math.sin(t * p.sp + p.ph) * p.amp : p.x; }
-}
 function cloudSprite(kind, w, h) {
   return sprite("cloud-" + kind, w, h * 2.2, (c, W, H) => {
     const top = H - h - 3, line = Math.max(2, h * .16);
@@ -273,16 +244,20 @@ function hopPhone(el, state, send) {
   const {ctx, size, canvas, stop: unfit} = canvasOf(el);
   const sky = new Sky(state.seed);
   const me = state.players.find(p => p.id === state.me);
-  const has = k => me.items.includes(k);
-  const jump = JUMP * (has("springs") ? 1.12 : 1);
-  const p = {x: 50, y: 0, vx: 0, vy: jump, best: 0, frozen: 0, jetT: 0, chuteT: 0, chute: has("parachute")};
-  let jet = has("jetpack"), cam = 0, timer = 0, dir = 0;
-  const broken = new Set(), held = new Map(), keys = new Set();
+  const score = el.querySelector(".score b");
+  const run = new HopRun(sky, me.items, {
+    bounce: k => beep(k === "s" ? [523, 784, 1046] : [700], .04),
+    chute: () => navigator.vibrate?.(40),
+    fall: () => navigator.vibrate?.([60, 40, 60]),
+    best: n => { score.textContent = n; }
+  });
+  const p = run.p;
+  let timer = 0;
+  const held = new Map(), keys = new Set();
   const people = follower();
   const now = clockFrom(state);
-  const score = el.querySelector(".score b");
   const jetButton = el.querySelector("[data-jet]");
-  const steer = () => { dir = keys.has("ArrowLeft") ? -1 : keys.has("ArrowRight") ? 1 : [...held.values()].at(-1) || 0; };
+  const steer = () => { run.dir = keys.has("ArrowLeft") ? -1 : keys.has("ArrowRight") ? 1 : [...held.values()].at(-1) || 0; };
   canvas.onpointerdown = e => { held.set(e.pointerId, e.clientX < size.w / 2 ? -1 : 1); steer(); };
   canvas.onpointermove = e => { if (held.has(e.pointerId)) { held.set(e.pointerId, e.clientX < size.w / 2 ? -1 : 1); steer(); } };
   canvas.onpointerup = canvas.onpointercancel = canvas.onpointerleave = e => { held.delete(e.pointerId); steer(); };
@@ -295,47 +270,16 @@ function hopPhone(el, state, send) {
   };
   const onDown = key(true), onUp = key(false);
   addEventListener("keydown", onDown); addEventListener("keyup", onUp);
-  function fire() {
-    if (!jet || p.frozen > 0) return;
-    jet = false; p.jetT = 1.6;
-    jetButton?.remove();
-  }
+  function fire() { if (run.fire()) jetButton?.remove(); }
   if (jetButton) jetButton.onclick = fire;
-  function fall() {
-    if (p.chute) { p.chute = false; p.chuteT = 1.2; p.vy = jump * 1.75; navigator.vibrate?.(40); return; }
-    p.frozen = 1.1;
-    navigator.vibrate?.([60, 40, 60]);
-    const spot = sky.near(cam + 6, cam + 200).find(q => q.k === "n" && !broken.has(q.i)) || sky.near(cam, cam + 400)[0];
-    p.x = sky.x(spot, now()) + spot.w / 2; p.y = spot.y; p.vy = jump;
-  }
   const stopLoop = loop(dt => {
-    const t = now(), view = size.h / (size.w / HW);
-    if (p.frozen > 0) p.frozen -= dt;
-    else {
-      p.vx = ease(p.vx, dir * 78, 14, dt);
-      p.x = (p.x + p.vx * dt + HW) % HW;
-      if (p.jetT > 0) { p.jetT -= dt; p.vy = 125; } else p.vy -= GRAVITY * dt;
-      if (p.chuteT > 0) p.chuteT -= dt;
-      const before = p.y;
-      p.y += p.vy * dt;
-      if (p.vy < 0) for (const q of sky.near(p.y - 4, before + 1)) {
-        const dx = ((p.x - (sky.x(q, t) + q.w / 2)) % HW + HW * 1.5) % HW - HW / 2;
-        if (broken.has(q.i) || before < q.y || p.y > q.y || Math.abs(dx) > q.w / 2 + 3) continue;
-        p.y = q.y;
-        p.vy = jump * (q.k === "s" ? 1.65 : 1);
-        beep(q.k === "s" ? [523, 784, 1046] : [700], .04);
-        if (q.k === "c") broken.add(q.i);
-        break;
-      }
-      cam = Math.max(cam, p.y - view * .38);
-      if (p.y < cam - 6) fall();
-      if (Math.floor(p.y) > p.best) { p.best = Math.floor(p.y); score.textContent = p.best; }
-    }
+    const t = now();
+    run.step(dt, t, size.h / (size.w / HW));
     people.step(dt, HW);
-    const flags = (p.frozen > 0 ? 1 : 0) | (p.jetT > 0 ? 4 : 0) | (p.chuteT > 0 ? 8 : 0);
+    const flags = run.flags;
     const ghosts = state.players.filter(q => q.id !== me.id && people.list.has(q.id))
       .map(q => ({...people.list.get(q.id), avatar: q.avatar, name: q.name, ghost: true}));
-    drawSky(ctx, {x: 0, y: 0, w: size.w, h: size.h}, sky, cam, t, [...ghosts, {...p, vy: p.frozen > 0 ? 0 : p.vy, f: flags, avatar: me.avatar}], broken);
+    drawSky(ctx, {x: 0, y: 0, w: size.w, h: size.h}, sky, run.cam, t, [...ghosts, {...p, vy: p.frozen > 0 ? 0 : p.vy, f: flags, avatar: me.avatar}], run.broken);
     if ((timer += dt) >= SEND_EVERY) { timer = 0; send({x: p.x, y: p.y, s: p.best, f: flags}); }
   });
   return {
@@ -343,7 +287,6 @@ function hopPhone(el, state, send) {
     stop() { stopLoop(); unfit(); removeEventListener("keydown", onDown); removeEventListener("keyup", onUp); }
   };
 }
-
 function hopScreen(el, state) {
   const {ctx, size, stop: unfit} = canvasOf(el);
   const sky = new Sky(state.seed);
@@ -375,7 +318,7 @@ function hopScreen(el, state) {
 }
 function header(ctx, rect, player, value, lead) {
   const h = Math.min(54, rect.h * .14);
-  box(ctx, rect.x + 8, rect.y + 8, rect.w - 16, h, h / 2, "rgba(36,13,65,.78)");
+  box(ctx, rect.x + 8, rect.y + 8, rect.w - 16, h, h / 2, "#2a0f4d");
   draw(ctx, face(player.avatar), rect.x + 8 + h / 2, rect.y + 8 + h / 2, h * .82);
   ctx.save();
   ctx.font = `800 ${h * .36}px Nunito, system-ui, sans-serif`;
@@ -386,56 +329,7 @@ function header(ctx, rect, player, value, lead) {
 }
 
 // ---------------------------------------------------------------- Road Rush
-const COLS = 9;
 const CARS = ["#ff5794", "#ffcf22", "#45e8ef", "#b3f238", "#ffae32", "#bc92ff"];
-class Road {
-  constructor(seed) {
-    this.random = rng(seed);
-    this.rows = [];
-    for (let i = 0; i < 3; i++) this.grass(i ? .12 : 0);
-  }
-  grass(density = .2) {
-    const r = this.random;
-    const trees = new Set();
-    for (let c = 0; c < COLS; c++) if (r() < density) trees.add(c);
-    if (trees.size > 5) trees.clear();
-    // Decoration only: flowers and tufts don't block anything. Drawn from the
-    // row number so every device sees the same meadow without using the seed.
-    const n = this.rows.length;
-    this.rows.push({k: "grass", trees, deco: [(n * 5) % COLS, (n * 7 + 3) % COLS].filter(c => !trees.has(c)), rock: n % 3 === 0});
-  }
-  lane(k, dir) {
-    const r = this.random, d = Math.min(1, this.rows.length / 110);
-    if (k === "road") {
-      const len = r() < .25 ? 2.2 : 1.3;
-      this.rows.push({k, dir, len, sp: 1.3 + r() * 1.5 + d * 2.4, gap: 2.4 + r() * 3 - d * .9, off: r() * 10, color: Math.floor(r() * CARS.length)});
-    } else {
-      const len = 2.4 + r() * 1.4 - d * .6;
-      this.rows.push({k, dir, len, sp: .9 + r() * .9 + d * 1.1, gap: 1.3 + r() * 1.3 + d * 1.1, off: r() * 10});
-    }
-  }
-  row(i) {
-    while (this.rows.length <= i) {
-      const r = this.random, prev = this.rows.at(-1).k, roll = r();
-      if (prev !== "grass" && roll < .45) this.grass();
-      else {
-        const k = roll < .72 ? "road" : "water", count = 1 + Math.floor(r() * (k === "road" ? 3.4 : 2.6));
-        let dir = r() < .5 ? 1 : -1;
-        for (let j = 0; j < count; j++) { this.lane(k, dir); dir = -dir; }
-        if (k === "water") this.grass(.1);
-      }
-    }
-    return this.rows[i];
-  }
-  things(row, t) {
-    if (row.k === "grass") return [];
-    const spacing = row.len + row.gap, period = Math.ceil((COLS + row.len) / spacing) * spacing;
-    return Array.from({length: Math.round(period / spacing)}, (_, j) => {
-      const x = ((row.off + j * spacing + row.dir * row.sp * t) % period + period) % period - row.len;
-      return {x, w: row.len, j};
-    });
-  }
-}
 function carSprite(color, len, cell) {
   const w = len * cell, h = cell;
   return sprite("car-" + color + len, w, h, (c, W, H) => {
@@ -564,39 +458,18 @@ function roadPhone(el, state, send) {
   const {ctx, size, canvas, stop: unfit} = canvasOf(el);
   const road = new Road(state.seed);
   const me = state.players.find(p => p.id === state.me);
-  const has = k => me.items.includes(k);
-  const pace = has("slowmo") ? .7 : 1;
-  const p = {row: 0, x: 4.5, best: 0, frozen: 0, safe: 0, hop: 1, from: null, helmet: has("helmet")};
-  let leaps = has("leap") ? 3 : 0, cam = 0, timer = 0, start = null;
+  const score = el.querySelector(".score b");
+  const run = new RoadRun(road, me.items, {
+    hop: () => beep([620], .03),
+    best: n => { score.textContent = n; },
+    helmet: () => navigator.vibrate?.(50),
+    crash: () => { beep([220, 150], .1); navigator.vibrate?.([70, 40, 70]); }
+  });
+  let cam = 0, timer = 0, start = null;
   const people = follower();
   const now = clockFrom(state);
-  const score = el.querySelector(".score b");
   const leapButton = el.querySelector("[data-leap]");
-  const free = (row, x) => !(road.row(row).trees?.has(Math.floor(x)));
-  function move(dr, dc) {
-    if (p.frozen > 0 || p.hop < 1) return;
-    const row = Math.max(0, p.row + dr);
-    let x = p.x + dc;
-    if (road.row(row).k !== "water") x = Math.floor(clamp(x, 0, COLS - .01)) + .5;
-    if (x < 0 || x > COLS || !free(row, x) || (row === p.row && !dc)) return;
-    p.from = {row: p.row, x: p.x};
-    beep([620], .03);
-    p.row = row; p.x = x; p.hop = 0;
-    if (row > p.best) { p.best = row; score.textContent = row; }
-  }
-  function crash() {
-    if (p.safe > 0) return;
-    if (p.helmet) { p.helmet = false; p.safe = 1.3; navigator.vibrate?.(50); return; }
-    p.frozen = 1.2;
-    beep([220, 150], .1);
-    navigator.vibrate?.([70, 40, 70]);
-  }
-  function respawn() {
-    let row = p.row;
-    while (row > 0 && road.row(row).k !== "grass") row--;
-    const cols = [...Array(COLS).keys()].filter(c => free(row, c)).sort((a, b) => Math.abs(a + .5 - p.x) - Math.abs(b + .5 - p.x));
-    p.row = row; p.x = (cols[0] ?? 4) + .5; p.safe = 1;
-  }
+  const move = (dr, dc) => run.move(dr, dc);
   canvas.onpointerdown = e => { start = {x: e.clientX, y: e.clientY}; };
   canvas.onpointerup = e => {
     if (!start) return;
@@ -612,44 +485,28 @@ function roadPhone(el, state, send) {
   };
   addEventListener("keydown", onKey);
   function leap() {
-    if (!leaps || p.frozen > 0 || p.hop < 1 || !free(p.row + 2, p.x)) return;
-    leaps--;
-    move(2, 0);
-    p.safe = Math.max(p.safe, .25);
-    if (leapButton) leapButton.querySelector("b").textContent = leaps;
-    if (!leaps) leapButton?.remove();
+    if (!run.leap()) return;
+    if (leapButton) leapButton.querySelector("b").textContent = run.leaps;
+    if (!run.leaps) leapButton?.remove();
   }
   if (leapButton) leapButton.onclick = leap;
   const stopLoop = loop(dt => {
-    const t = now() * pace;
-    if (p.hop < 1) p.hop = Math.min(1, p.hop + dt / .13);
-    if (p.safe > 0) p.safe -= dt;
-    if (p.frozen > 0) { p.frozen -= dt; if (p.frozen <= 0) respawn(); }
-    else if (p.hop >= 1) {
-      const row = road.row(p.row);
-      const under = road.things(row, t).find(o => p.x > o.x + .15 && p.x < o.x + o.w - .15);
-      if (row.k === "road" && under) crash();
-      if (row.k === "water") {
-        if (under) p.x += row.dir * row.sp * pace * dt;
-        if (!under || p.x < 0 || p.x > COLS) crash();
-      }
-    }
-    const shownRow = p.hop < 1 && p.from ? p.from.row + (p.row - p.from.row) * p.hop : p.row;
-    const shownX = p.hop < 1 && p.from ? p.from.x + (p.x - p.from.x) * p.hop : p.x;
+    const raw = now(), t = raw * run.pace;
+    run.step(dt, raw);
+    const {row: shownRow, x: shownX} = run.shown;
     cam = ease(cam, Math.max(0, shownRow - 3), 8, dt);
     people.step(dt);
-    const flags = (p.frozen > 0 ? 1 : 0) | (pace < 1 ? 2 : 0) | (p.safe > 0 && !p.frozen ? 16 : 0);
+    const flags = run.flags;
     const ghosts = state.players.filter(q => q.id !== me.id && people.list.has(q.id))
       .map(q => ({...people.list.get(q.id), avatar: q.avatar, ghost: true}));
-    drawRoad(ctx, {x: 0, y: 0, w: size.w, h: size.h}, road, cam, t, [...ghosts, {x: shownX, y: shownRow, hop: p.hop, f: flags, avatar: me.avatar}]);
-    if ((timer += dt) >= SEND_EVERY) { timer = 0; send({x: shownX, y: shownRow, s: p.best, f: flags}); }
+    drawRoad(ctx, {x: 0, y: 0, w: size.w, h: size.h}, road, cam, t, [...ghosts, {x: shownX, y: shownRow, hop: run.p.hop, f: flags, avatar: me.avatar}]);
+    if ((timer += dt) >= SEND_EVERY) { timer = 0; send({x: shownX, y: shownRow, s: run.p.best, f: flags}); }
   });
   return {
     live(data) { people.set(data.players); },
     stop() { stopLoop(); unfit(); removeEventListener("keydown", onKey); }
   };
 }
-
 function roadScreen(el, state) {
   const {ctx, size, stop: unfit} = canvasOf(el);
   const road = new Road(state.seed);
@@ -820,7 +677,7 @@ function awardCards(data, state) {
 }
 
 // A small drum-and-bass loop for the finale that speeds up every phase.
-function music(audio) {
+function music(audio, ducked = () => false) {
   let ctx = null, timer = null, step = 0, at = 0, level = 1, mood = "fight", noise = null, master = null;
   const BASS = [[45, 0, 45, 0, 48, 0, 45, 43], [45, 45, 52, 45, 48, 48, 43, 47], [45, 57, 45, 55, 48, 60, 43, 55]];
   const hz = n => 440 * 2 ** ((n - 69) / 12);
@@ -846,6 +703,8 @@ function music(audio) {
       noise = ctx.createBuffer(1, ctx.sampleRate * .1, ctx.sampleRate);
       const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     }
+    // Dip under the hosts' voices.
+    master.gain.setTargetAtTime(ducked() ? .07 : .16, ctx.currentTime, .15);
     if (mood === "off") return;
     const bpm = mood === "clash" ? 168 : [112, 128, 146][level - 1], beat = 60 / bpm / 4;
     if (at < ctx.currentTime) at = ctx.currentTime + .02;
@@ -875,7 +734,10 @@ function fightScreen(el, state, fx) {
   const pops = [], dust = [], rings = [];
   const rain = Array.from({length: 70}, () => ({x: Math.random(), y: Math.random(), s: .8 + Math.random() * .6}));
   const embers = Array.from({length: 40}, () => ({x: Math.random(), y: Math.random(), s: .3 + Math.random() * .7}));
-  const tune = music(fx.audio || (() => null));
+  const tune = music(fx.audio || (() => null), fx.ducked);
+  // The host calls out what's coming: the attack, when to hit, new phases.
+  const call = fx.call || (() => {});
+  let called = 0, calledLevel = 1, calledDaze = false, calledCombo = 0, quizAt = 0;
   let data = null, prev = new Map(), shake = 0, hurtT = 0, seen = 0, t = 0, mark = null, won0 = false, flash = 0, comboPop = 0, lastCombo = 0;
   let cardKey = "", car = {}, quizzed = false, bolt = 0, wonAt = 0, lastState = "";
   const stopLoop = loop(dt => {
@@ -885,6 +747,16 @@ function fightScreen(el, state, fx) {
     if (!data) return;
     const a = data.attack, level = data.level, won = data.state === "won";
     tune.set(level, won ? "off" : data.state === "clash" ? "clash" : data.state === "fight" ? "fight" : "calm");
+    if (a && !a.live && called !== a.id) {
+      called = a.id;
+      // Slams and cars: tell everyone which side is safe.
+      call(a.kind, a.kind === "slam" || a.kind === "traffic" ? a.side === 1 : a.side === 0);
+    }
+    if (data.dazed > 0 && !calledDaze) call("dazed");
+    calledDaze = data.dazed > 0;
+    if (level > calledLevel && data.state === "fight") { calledLevel = level; call("level", level); }
+    if (data.state === "fight" && ((data.combo >= 25 && calledCombo < 25) || (data.combo >= 60 && calledCombo < 60))) { calledCombo = data.combo >= 60 ? 60 : 25; call("combo", calledCombo); }
+    if (data.combo < 5) calledCombo = 0;
     if (a?.live && seen !== a.id) {
       seen = a.id;
       if (a.kind === "slam" || a.kind === "quake") { shake = a.kind === "quake" ? .7 : .45; beep([110, 82], .14); }
@@ -895,9 +767,14 @@ function fightScreen(el, state, fx) {
       if (a.kind === "slam") for (let i = 0; i < 10; i++) dust.push({x: (a.side ? .73 : .27) + (Math.random() - .5) * .2, y: .74, vx: (Math.random() - .5) * .3, vy: -Math.random() * .25, t: 0});
     }
     if (data.state !== lastState) {
-      if (data.state === "quiz") beep([523, 659, 523, 659], .09);
-      if (data.state === "clash") beep([392, 523, 784], .08);
-      if (won) { wonAt = t; beep([392, 523, 659, 784, 1046], .12); }
+      if (data.state === "quiz") { beep([523, 659, 523, 659], .09); call("quiz"); quizAt = t; }
+      if (data.state === "boost" && lastState === "quiz") {
+        const right = data.players.filter(p => p.right).length, asked = data.players.filter(p => p.answered).length;
+        call(right * 2 >= Math.max(1, asked) ? "right" : "wrong");
+      }
+      if (data.state === "clash") { beep([392, 523, 784], .08); call("clash"); }
+      if (data.state === "fight" && lastState === "clash") call("back");
+      if (won) { wonAt = t; beep([392, 523, 659, 784, 1046], .12); call("won"); }
       lastState = data.state;
     }
     shake = Math.max(0, shake - dt); hurtT = Math.max(0, hurtT - dt); flash = Math.max(0, flash - dt); comboPop = Math.max(0, comboPop - dt);
@@ -941,7 +818,7 @@ function fightScreen(el, state, fx) {
     const bw = Math.min(w * .36, h * .5 * 1.26) * (1 + (level - 1) * .05);
     const fall = won ? Math.min(1, (t - wonAt) * .7) : 0;
     const bx = w / 2 + (dazed ? Math.sin(t * 7) * w * .01 : 0), by = h * .36 + bob - rise + fall * h * .25;
-    if (dazed) { ctx.beginPath(); ctx.arc(bx, by, bw * .62, 0, 7); ctx.fillStyle = `rgba(255,207,34,${.15 + .1 * Math.sin(t * 12)})`; ctx.fill(); }
+    if (dazed) { ctx.beginPath(); ctx.arc(bx, by, bw * (.6 + .03 * Math.sin(t * 12)), 0, 7); ctx.lineWidth = h * .012; ctx.strokeStyle = "#ffcf22"; ctx.setLineDash([h * .03, h * .025]); ctx.lineDashOffset = -t * 120; ctx.stroke(); ctx.setLineDash([]); }
     if (a?.kind === "quake" && !a.live) { ctx.fillStyle = "rgba(20,4,45,.35)"; ctx.beginPath(); ctx.ellipse(w / 2, floor + 6, bw * (.3 + (1 - a.warn / 1700) * .2), 14, 0, 0, 7); ctx.fill(); }
     draw(ctx, faceOf(faceName, level), bx, by, bw * 1.02, won ? 1 - fall * .5 : 1, won ? fall * .4 : 0);
     if (dazed) {
@@ -949,9 +826,7 @@ function fightScreen(el, state, fx) {
         const ang = t * 4 + k * 2.1;
         star(ctx, bx + Math.cos(ang) * bw * .32, by - bw * .2 + Math.sin(ang) * bw * .07, h * .022, "#ffcf22");
       }
-      ctx.globalAlpha = .6 + .4 * Math.sin(t * 14);
-      text(ctx, "DAZED! HIT IT!", w / 2, h * .66, h * .06, "#ffcf22");
-      ctx.globalAlpha = 1;
+      text(ctx, "DAZED! HIT IT!", w / 2, h * .66, h * (.085 + .008 * Math.sin(t * 14)), "#ffcf22");
     }
     // Telegraphs.
     if (a?.kind === "slam") {
@@ -1006,8 +881,8 @@ function fightScreen(el, state, fx) {
       ctx.strokeStyle = "#fff9ee"; ctx.lineWidth = h * .025; ctx.beginPath(); ctx.moveTo(bx, ground); ctx.lineTo(bx, meet); ctx.stroke();
       ctx.lineCap = "butt";
       for (let k = 0; k < 8; k++) star(ctx, bx + (Math.random() - .5) * h * .16, meet + (Math.random() - .5) * h * .08, h * (.01 + Math.random() * .02), k % 2 ? "#fff9ee" : "#ffcf22");
-      text(ctx, "MASH!", w * .2, h * .45, h * .1 + Math.sin(t * 20) * 4, "#ffcf22");
-      text(ctx, "MASH!", w * .8, h * .45, h * .1 + Math.cos(t * 20) * 4, "#ffcf22");
+      text(ctx, "MASH!", w * .2 + Math.sin(t * 40) * 4, h * .45, h * .11 + Math.sin(t * 20) * 4, "#ffcf22");
+      text(ctx, "MASH!", w * .8 + Math.cos(t * 40) * 4, h * .45, h * .11 + Math.cos(t * 20) * 4, "#ff5794");
     }
     // Health bar with a notch for each phase.
     const bar = {x: w * .2, y: h * .03, w: w * .6, h: h * .045};
@@ -1041,7 +916,7 @@ function fightScreen(el, state, fx) {
       ctx.fillStyle = "rgba(0,0,0,.25)"; ctx.beginPath(); ctx.ellipse(x, floor + h * .1 + sz * .48, sz * .38 * (1 - lift / sz * .6), sz * .1, 0, 0, 7); ctx.fill();
       draw(ctx, face(p.info.avatar), x, y + punch + Math.sin(t * 9 + i) * (p.ko > 0 ? 0 : 3), sz, p.ko > 0 ? .4 : 1, p.ko > 0 ? 1.4 : 0);
       if (p.hit < 400) { ctx.beginPath(); ctx.arc(x, y, sz * .6, 0, 7); ctx.fillStyle = "rgba(255,77,94,.45)"; ctx.fill(); }
-      for (let k = 0; k < p.hearts; k++) draw(ctx, heart, x + (k - (p.hearts - 1) / 2) * sz * .26, floor + h * .1 + sz * .62, sz * .24);
+      for (let k = 0; k < p.hearts; k++) draw(ctx, heart, x + (k - (p.hearts - 1) / 2) * sz * .32, floor + h * .1 + sz * .64, sz * .3);
       if (p.pick && data.state === "boost") draw(ctx, picture(itemIcon(p.pick)), x, y - sz * .8, sz * .45);
       ctx.save(); ctx.font = `800 ${Math.max(12, sz * .2)}px Nunito, system-ui, sans-serif`; ctx.fillStyle = CREAM; ctx.textAlign = "center";
       ctx.fillText(p.info.name, x, floor + h * .1 + sz * .95); ctx.restore();

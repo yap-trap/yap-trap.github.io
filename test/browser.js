@@ -5,6 +5,10 @@ import {chromium} from "playwright-core";
 import {mkdirSync} from "node:fs";
 import {createLanServer} from "../server.js";
 import assert from "node:assert/strict";
+import {execSync} from "node:child_process";
+
+// Always test what's in src/: build first (skipped when testing a deployed BASE).
+if (!process.env.BASE) execSync("node build.js", {stdio: "ignore", cwd: new URL("..", import.meta.url)});
 
 const shots = process.argv[2];
 if (shots) mkdirSync(shots, {recursive: true});
@@ -36,8 +40,9 @@ const snap = async (page, name) => {
   if (shots) await page.screenshot({path: `${shots}/${name}.png`});
 };
 
+let tv, phones = [];
 try {
-  const tv = await open({width: 1600, height: 900}, false);
+  tv = await open({width: 1600, height: 900}, false);
   await tv.goto(base);
   await snap(tv, "01-title");
   // The home page on a small phone.
@@ -51,8 +56,9 @@ try {
   assert.match(code, /^[A-Z]{5}$/);
 
   const names = ["Mom", "Dad", "Zoe", "Grandpa", "Leo", "Auntie Bea", "Max", "Priya"].slice(0, Number(process.env.PLAYERS || 3));
-  const n = names.length;
-  const phones = [];
+  const n = names.length, bots = Number(process.env.BOTS || 0);
+  // Phone screenshots use the second phone when there is one.
+  const other = () => phones[1] || phones[0], last = () => phones[2] || phones.at(-1);
   for (const [i, name] of names.entries()) {
     const phone = await open({width: 390, height: 844}, true);
     await phone.goto(base + "#" + code);
@@ -64,6 +70,16 @@ try {
     phones.push(phone);
   }
   await tv.waitForFunction(n => document.querySelectorAll(".lobby .player").length === n, n);
+  // The captain adds bots from their phone and bumps the first one up a level.
+  for (let i = 0; i < bots; i++) {
+    await phones[0].click("[data-do=bot]");
+    await tv.waitForFunction(k => document.querySelectorAll(".lobby .player.bot").length === k, i + 1);
+  }
+  if (bots) {
+    await phones[0].click(".bot-chip [data-do=level]");
+    await tv.waitForFunction(() => document.querySelector(".lobby .player.bot .level")?.textContent === "Hard");
+    await tv.waitForSelector("#chatter .bubble");
+  }
   await tv.waitForTimeout(800);
   await snap(tv, "03-tv-lobby");
   await snap(phones[0], "04-phone-lobby-captain");
@@ -74,16 +90,21 @@ try {
   await tv.waitForFunction(() => document.querySelector("[data-setting=run]").value === "full");
   await phones[0].click("[data-do=start]");
 
-  const seen = new Set(), kinds = new Set();
+  const seen = new Set(), kinds = new Set(), said = new Set();
+  const listen = setInterval(() => tv.$$eval("#chatter .bubble span", els => els.map(e => e.textContent)).then(list => list.forEach(t => said.add(t))).catch(() => {}), 500);
   const phase = () => tv.evaluate(() => document.body.dataset.phase);
   const once = async (name, fn) => { if (!seen.has(name)) { seen.add(name); await fn(); } };
   let round = 0, guard = 0;
   while (!(await tv.$(".final"))) {
     if (++guard > 400) throw new Error("The run never finished.");
     const now = await phase();
-    if (now === "intro") {
+    if (now === "open") {
+      await once("open", async () => { await tv.waitForTimeout(2600); await snap(tv, "13-tv-open"); await snap(phones[0], "14-phone-open"); });
+      await phones[0].click("[data-do=go]").catch(() => {});
+      await tv.waitForFunction(() => document.body.dataset.phase !== "open");
+    } else if (now === "intro") {
       const kind = await tv.evaluate(() => document.querySelector(".stage-name")?.textContent);
-      await once("intro-" + kind, async () => { await tv.waitForTimeout(900); await snap(tv, `20-tv-intro-${kind.replace(/\W/g, "")}`); await snap(phones[1], `21-phone-intro-${kind.replace(/\W/g, "")}`); });
+      await once("intro-" + kind, async () => { await tv.waitForTimeout(900); await snap(tv, `20-tv-intro-${kind.replace(/\W/g, "")}`); await snap(other(), `21-phone-intro-${kind.replace(/\W/g, "")}`); });
       await phones[0].click("[data-do=go]").catch(() => {});
       await tv.waitForFunction(() => document.body.dataset.phase !== "intro");
     } else if (now === "write") {
@@ -104,13 +125,34 @@ try {
         const choice = await phone.waitForSelector("button.choice", {timeout: 5000}).catch(() => null);
         if (!choice) continue;
         if (i === 0) await once("phone-vote", () => snap(phone, "08-phone-vote"));
-        await choice.click({timeout: 3000}).catch(() => {});
+        // A locator, not a handle: it finds the button again if the screen updates.
+        await phone.locator("button.choice:not(.fan)").first().click({timeout: 3000}).catch(() => {});
+        // Then the Bravo: odd phones give one, even phones skip.
+        const fan = await phone.waitForSelector(".bravo-step", {timeout: 2500}).catch(() => null);
+        if (fan) {
+          if (i === 0) await once("phone-bravo", () => snap(phone, "08b-phone-bravo"));
+          await phone.click(i % 2 ? "button.choice.fan" : "[data-do=bravo][data-id='-1']", {timeout: 3000}).catch(() => {});
+        }
       }
       await tv.waitForFunction(() => document.body.dataset.phase !== "vote");
     } else if (now === "reveal") {
-      await once("reveal", async () => { await tv.waitForTimeout(1500 * n + 2000); await snap(tv, "09-tv-reveal"); await snap(phones[1], "10-phone-reveal"); });
+      await once("reveal", async () => {
+        await tv.waitForTimeout(2600); await snap(tv, "09a-tv-reveal-start"); await snap(other(), "10a-phone-look-up");
+      });
+      // Small rooms always vote between at least four answers.
+      if (n + bots < 4) assert.ok(await tv.$(".result .house"), "house fakes fill a small room");
+      if (await tv.$(".critic-card")) await once("critic", async () => {
+        await tv.waitForFunction(() => getComputedStyle(document.querySelector(".critic-card")).opacity > .9, null, {timeout: 40000});
+        await tv.waitForTimeout(2600); await snap(tv, "09b-tv-critic");
+      });
+      // Next only shows once the big screen has finished its reveal.
+      await phones[0].waitForSelector("[data-do=next]", {timeout: 60000});
+      await once("reveal-end", async () => { await snap(tv, "09-tv-reveal"); await snap(other(), "10-phone-reveal"); });
       await phones[0].click("[data-do=next]");
       await tv.waitForFunction(() => document.body.dataset.phase !== "reveal");
+    } else if (now === "awards") {
+      await once("awards", async () => { await tv.waitForTimeout(3600); await snap(tv, "15-tv-awards"); await snap(phones[0], "16-phone-awards"); });
+      await tv.waitForFunction(() => document.body.dataset.phase !== "awards", null, {timeout: 40000});
     } else if (now === "play") {
       const kind = await tv.evaluate(() => [...document.querySelector(".arena").classList].find(c => c !== "arena"));
       kinds.add(kind);
@@ -128,6 +170,7 @@ try {
       await tv.waitForFunction(() => document.body.dataset.phase !== "shop");
     } else await tv.waitForTimeout(200);
   }
+  clearInterval(listen);
   assert.ok(kinds.has("hop") && kinds.has("road") && kinds.has("boss"), "every action game played: " + [...kinds]);
 
   // Bots for the action games: hold arrows to hop, hop forward on the road,
@@ -194,25 +237,42 @@ try {
     await tv.waitForFunction(() => document.body.dataset.phase !== "play");
   }
 
-  await tv.waitForTimeout(1500);
+  await tv.waitForTimeout(9000);
   await snap(tv, "11-tv-final");
-  await snap(phones[2], "12-phone-final");
-  const total = await tv.$$eval(".board > div b:last-child", els => els.reduce((n, el) => n + Number(el.textContent), 0));
+  await snap(last(), "12-phone-final");
+  const total = await tv.$$eval(".podium .step > b, .board.rest > div b:last-child", els => els.reduce((n, el) => n + Number(el.textContent.replace(/\D/g, "")), 0));
   assert.ok(total > 0, "somebody scored");
 
   // Play again returns everyone to the lobby with scores cleared.
   await phones[0].click("[data-do=lobby]");
   await tv.waitForSelector(".lobby");
-  await phones[1].waitForSelector(".welcome");
+  await other().waitForSelector(".welcome");
 
   // A phone reload rejoins the same seat.
-  await phones[2].reload();
-  await phones[2].waitForSelector(".welcome");
+  await last().reload();
+  await last().waitForSelector(".welcome");
   await tv.waitForFunction(n => document.querySelectorAll(".lobby .player").length === n &&
-    !document.querySelector(".lobby .player.offline"), n);
+    !document.querySelector(".lobby .player.offline"), n + bots);
 
   assert.deepEqual(errors, []);
-  console.log(`Browser playtest passed: room ${code}, ${n} players, ${round} Yap Trap rounds, games: ${[...kinds].join(", ")}, rejoin OK.`);
+  if (bots) assert.ok(said.size >= 3, "bots talked trash: " + [...said].join(" | "));
+  console.log(`Browser playtest passed: room ${code}, ${n} players, ${bots} bots, ${round} Yap Trap rounds, games: ${[...kinds].join(", ")}, rejoin OK.`);
+} catch (err) {
+  // Leave evidence: what every screen showed, and any page errors.
+  console.log("Page errors:", errors);
+  // If the big screen is stuck in a loop, show where.
+  try {
+    const cdp = await tv.context().newCDPSession(tv);
+    await cdp.send("Debugger.enable");
+    const paused = new Promise(r => cdp.once("Debugger.paused", r));
+    await cdp.send("Debugger.pause");
+    const ev = await Promise.race([paused, new Promise(r => setTimeout(() => r(null), 5000))]);
+    console.log("TV stack:", ev ? ev.callFrames.map(f => `${f.functionName || "?"}@${f.location.lineNumber}:${f.location.columnNumber}`).join(" < ") : "not paused (idle)");
+    if (ev) await cdp.send("Debugger.resume");
+  } catch (e) { console.log("No stack:", e.message); }
+  await snap(tv, "zz-fail-tv").catch(() => {});
+  for (const [i, phone] of phones.entries()) await snap(phone, `zz-fail-phone${i}`).catch(() => {});
+  throw err;
 } finally {
   await browser.close();
   server?.close();

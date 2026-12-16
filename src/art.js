@@ -1,4 +1,6 @@
 const icons = {
+  bot: '<rect x="5" y="8" width="14" height="11" rx="3"/><path d="M12 8V5.5"/><circle cx="12" cy="4" r="1.3"/><circle cx="9.5" cy="13.2" r=".9"/><circle cx="14.5" cy="13.2" r=".9"/><path d="M2.5 12.5v3M21.5 12.5v3"/>',
+  house: '<path d="M3.5 11.5 12 4l8.5 7.5"/><path d="M6 10v9.5h12V10"/><path d="M10 19.5v-5h4v5"/>',
   tv: '<rect x="2" y="6" width="20" height="14" rx="3"/><path d="m8 2 4 4 5-4M6 20v2m12-2v2M6 10h4"/>',
   phone: '<rect x="5" y="2" width="14" height="20" rx="3"/><path d="M11 18h2m-3-13h4"/>',
   people: '<circle cx="9" cy="8" r="3.5"/><path d="M2 20v-1a7 6 0 0 1 14 0v1m0-15a3.5 3.5 0 0 1 0 6.5M18 14q4 1 4 6"/>',
@@ -63,11 +65,11 @@ const INK = "#240d41";
 const art = (body, box = 64) =>
   `<svg class="art" aria-hidden="true" viewBox="0 0 ${box} ${box}" stroke="${INK}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">${body}</svg>`;
 
-// Mic, the show's host: a friendly microphone.
+// Mic, the show's host: a friendly microphone. The mouth moves while he talks.
 export function mascot(mood = "happy") {
-  const mouth = mood === "wow" ? '<ellipse cx="60" cy="66" rx="9" ry="11" fill="#240d41"/><ellipse cx="60" cy="71" rx="5" ry="4" fill="#ff5794" stroke="none"/>'
-    : '<path d="M44 60q16 20 32 0z" fill="#240d41"/><path d="M52 70q8 5 16 0" fill="#ff5794" stroke="none"/>';
-  return `<svg class="mascot" aria-hidden="true" viewBox="0 0 120 160" stroke="${INK}" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
+  const mouth = `<g class="mouth">${mood === "wow" ? '<ellipse cx="60" cy="66" rx="9" ry="11" fill="#240d41"/><ellipse cx="60" cy="71" rx="5" ry="4" fill="#ff5794" stroke="none"/>'
+    : '<path d="M44 60q16 20 32 0z" fill="#240d41"/><path d="M52 70q8 5 16 0" fill="#ff5794" stroke="none"/>'}</g>`;
+  return `<svg class="mascot host-mic" aria-hidden="true" viewBox="0 0 120 160" stroke="${INK}" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
     <path d="M24 96q-14-8-12-26M96 96q14-8 12-26" fill="none" stroke-width="6"/>
     <circle cx="12" cy="66" r="8" fill="#ffcf22"/><circle cx="108" cy="66" r="8" fill="#ffcf22"/>
     <path d="M44 104h32l-5 46q-11 6-22 0z" fill="#ff5794"/><path d="M50 124h20" fill="none"/>
@@ -77,6 +79,22 @@ export function mascot(mood = "happy") {
     <ellipse cx="45" cy="44" rx="9" ry="11" fill="#fff"/><ellipse cx="75" cy="44" rx="9" ry="11" fill="#fff"/>
     <circle cx="47" cy="46" r="5" fill="${INK}" stroke="none"/><circle cx="73" cy="46" r="5" fill="${INK}" stroke="none"/>
     <path d="M36 30q8-7 17-3m14-0q9-4 17 3" fill="none"/>${mouth}</svg>`;
+}
+
+// Vera Verdict, the Critic: cat-eye glasses, a sharp bob and one raised eyebrow.
+export function vera() {
+  return `<svg class="mascot host-vera" aria-hidden="true" viewBox="0 0 120 160" stroke="${INK}" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M18 160q2-40 42-44 40 4 42 44z" fill="#2f1460"/><path d="M48 117l12 22 12-22" fill="#ff5794"/>
+    <path d="M60 118l-8 42M60 118l8 42" fill="none" stroke="#fff9ee" stroke-width="3"/>
+    <path d="M20 66Q14 14 60 12t40 54q2 30-10 34-6-26-30-26T30 100Q16 96 20 66z" fill="${INK}"/>
+    <ellipse cx="60" cy="66" rx="32" ry="38" fill="#ffd2b8"/>
+    <path d="M28 52Q34 20 62 22q24 2 32 30-20-16-40-10-14 4-26 10z" fill="${INK}"/>
+    <path d="M30 60q12-8 24-2M66 54q12-8 26 0" fill="none" stroke-width="4"/>
+    <path d="M28 64q-6-8 2-8h22q4 10-6 14H34q-4 0-6-6zm40-8h22q8 0 2 8-2 6-6 6H74q-10-4-6-14z" fill="#fff9ee" stroke="#ff5794" stroke-width="4"/>
+    <circle cx="42" cy="64" r="3.5" fill="${INK}" stroke="none"/><circle cx="80" cy="63" r="3.5" fill="${INK}" stroke="none"/>
+    <path d="M52 62h16" fill="none" stroke="#ff5794" stroke-width="4"/>
+    <g class="mouth"><path d="M50 86q10 6 20-2" fill="none" stroke="#d81e63" stroke-width="5"/></g>
+    <path d="M100 98l14-40 4 2-12 40z" fill="#ffcf22"/><path d="M114 58l4-8 2 10" fill="#fff9ee"/></svg>`;
 }
 
 // The Big Shush, a grumpy storm cloud who can't stand noise.
@@ -138,6 +156,7 @@ const stageArt = {
   yap: '<path d="M6 12q0-6 6-6h40q6 0 6 6v28q0 6-6 6H28L14 58V46h-2q-6 0-6-6z" fill="#ffcf22"/><path d="M26 20q0-6 6-6t6 6q0 5-6 7v4m0 6v1" fill="none" stroke-width="4"/>',
   hop: '<path d="M8 50q0-8 9-8 3-8 12-8 9 0 12 8 9 0 9 8z" fill="#fff9ee"/><path d="M32 8v20m-9-11 9-9 9 9" fill="none" stroke="#b3f238" stroke-width="7"/><path d="M32 8v20m-9-11 9-9 9 9" fill="none" stroke-width="2"/>',
   road: '<rect x="6" y="22" width="52" height="22" rx="8" fill="#ff5794"/><path d="M16 22l6-12h20l6 12" fill="#45e8ef"/><circle cx="18" cy="46" r="7" fill="#240d41"/><circle cx="46" cy="46" r="7" fill="#240d41"/><path d="M54 30h4" fill="none" stroke="#ffcf22" stroke-width="4"/>',
+  fact: '<rect x="10" y="6" width="44" height="52" rx="6" fill="#fff9ee"/><path d="M18 18h28M18 27h18m6 0h4M18 36h28" fill="none"/><rect x="34" y="22" width="12" height="10" rx="2" fill="#45e8ef"/><circle cx="46" cy="46" r="10" fill="#b3f238"/><path d="M42 46l3 3 6-6" fill="none"/>',
   boss: '<g fill="#240d41" stroke-width="7"><circle cx="32" cy="34" r="20"/><circle cx="16" cy="40" r="12"/><circle cx="48" cy="40" r="12"/><circle cx="24" cy="22" r="11"/><circle cx="40" cy="22" r="11"/></g><g fill="#5a4c8a" stroke="none"><circle cx="32" cy="34" r="20"/><circle cx="16" cy="40" r="12"/><circle cx="48" cy="40" r="12"/><circle cx="24" cy="22" r="11"/><circle cx="40" cy="22" r="11"/></g><circle cx="25" cy="34" r="5" fill="#ffcf22"/><circle cx="39" cy="34" r="5" fill="#ffcf22"/><path d="M19 27l9 4m17-4-9 4M26 44q6 4 12 0" fill="none"/>'
 };
 export const stageIcon = kind => art(stageArt[kind] || stageArt.yap);

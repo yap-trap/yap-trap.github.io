@@ -1,7 +1,10 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {Game, points, timers} from "../src/game.js";
-import {items, placePoints, INTRO} from "../src/stages.js";
+import {Game, points, timers, ANSWERS} from "../src/game.js";
+import {houseSize} from "../src/house.js";
+import {LEVELS} from "../src/bots.js";
+import {items, placePoints, INTRO, TEACH, COUNT} from "../src/stages.js";
+import {FACTS} from "../src/facts.js";
 import {Boss, HP_PER_PLAYER} from "../src/boss.js";
 import {allPrompts, choosePrompt, decks, packs} from "../src/prompts.js";
 
@@ -13,7 +16,17 @@ function room(n = 3, opts = {}) {
   g.advance = s => { now += s * 1000; };
   return {g, ids};
 }
-const act = (g, id, action, value) => g.act(id, {action, value, phase:g.phase, revision:g.revision});
+// Acts like a phone. Voters skip their Bravo unless a test gives one, and "go"
+// on an action game's intro runs through its 3-2-1 countdown.
+let autoBravo = true;
+const act = (g, id, action, value) => {
+  const was = g.phase;
+  const result = g.act(id, {action, value, phase:g.phase, revision:g.revision});
+  if (action === "pick" && autoBravo && g.phase === "vote" && id !== g.star && g.bravos[id] === undefined)
+    g.act(id, {action:"bravo", value:-1, phase:g.phase, revision:g.revision});
+  if (action === "go" && was === "intro" && g.phase === "intro") { g.advance(COUNT + .1); g.tick(); }
+  return result;
+};
 // Starts a run with a fixed plan and skips the stage intro.
 function begin(g, kinds = ["yap"]) { g.start(kinds); act(g, 0, "go"); }
 const others = g => g.players.map(p => p.id).filter(id => id !== g.star);
@@ -36,7 +49,9 @@ test("full round: writing, voting and scoring", () => {
   assert.equal(g.phase, "reveal");
   const score = id => g.player(id).score;
   assert.equal(score(a), points.guess + points.trick);
-  assert.equal(score(b), points.laugh);
+  // The hot seat's favourite is the Critic's Pick: two stars.
+  assert.deepEqual(g.critic, {index: indexOf(g, b), stars: 2, by: b, bonus: 200});
+  assert.equal(score(b), points.laugh + 2 * points.star);
   assert.equal(score(g.star), points.recognized);
 });
 
@@ -70,6 +85,8 @@ test("only the captain or host can run the show", () => {
   const {g, ids} = room(3);
   assert.throws(() => act(g, ids[1], "start"), /captain/);
   act(g, ids[0], "start");
+  assert.equal(g.phase, "open");
+  act(g, ids[0], "go");
   assert.equal(g.phase, "intro");
   act(g, ids[0], "go");
   assert.ok(["write", "play"].includes(g.phase));
@@ -99,19 +116,19 @@ test("timer moves to voting and then the reveal", () => {
   assert.equal(g.phase, "reveal");
 });
 
-test("time runs out without enough answers: wait, then vote as soon as possible", () => {
+test("time runs out without the truth: wait for it, then vote with house fakes", () => {
   const {g} = room(4, {timer:"speedy"});
   begin(g);
-  const [a, b] = others(g);
+  const [a] = others(g);
   act(g, a, "answer", "fake a");
   g.advance(timers.speedy.write + 1);
   g.tick();
   assert.equal(g.phase, "write");
   assert.ok(g.view().overtime);
   act(g, g.star, "answer", "real");
-  assert.equal(g.phase, "write");
-  act(g, b, "answer", "fake b");
   assert.equal(g.phase, "vote");
+  assert.equal(g.answers.length, ANSWERS);
+  assert.equal(g.answers.filter(x => x.house).length, 2);
 });
 
 test("latecomers join mid-game, sit out the current round and get a turn", () => {
@@ -138,6 +155,7 @@ test("everyone gets one turn in the hot seat across the run's Yap Trap stages", 
     if (g.phase === "intro") act(g, 0, "go");
     else if (g.phase === "play") act(g, 0, "stop");
     else if (g.phase === "shop") act(g, 0, "go");
+    else if (g.phase === "awards") act(g, 0, "go");
     else { seen.add(g.star); act(g, 0, "skip"); }
   }
   assert.equal(seen.size, 5);
@@ -146,17 +164,15 @@ test("everyone gets one turn in the hot seat across the run's Yap Trap stages", 
   assert.ok(g.players.every(p => p.score === 0 && p.coins === 3));
 });
 
-test("runs mix stages without two Yap Trap stages in a row", () => {
+test("runs alternate bluffing and action, each game once, boss last", () => {
   const {g} = room(3);
   for (const run of ["short", "full"]) {
     act(g, 0, "run", run);
     for (let i = 0; i < 40; i++) {
       const plan = g.makePlan();
-      assert.equal(plan.length, run === "short" ? 5 : 6);
-      assert.ok(!plan.some((k, j) => k === "yap" && plan[j + 1] === "yap"));
-      // Every action game exactly once, the boss always last.
-      assert.deepEqual(plan.filter(k => k !== "yap").slice(0, -1).sort(), ["hop", "road"]);
-      assert.equal(plan.at(-1), "boss");
+      const shape = plan.map(k => ["hop", "road"].includes(k) ? "A" : k);
+      assert.deepEqual(shape, run === "short" ? ["yap", "A", "yap", "A", "boss"] : ["yap", "A", "fact", "A", "yap2", "boss"]);
+      assert.deepEqual(plan.filter(k => ["hop", "road"].includes(k)).sort(), ["hop", "road"]);
     }
   }
 });
@@ -165,7 +181,10 @@ test("intro counts down into the stage", () => {
   const {g} = room(3);
   g.start(["hop", "yap"]);
   assert.equal(g.phase, "intro");
-  g.advance(INTRO + 0.1);
+  // The first time, the host teaches the game, then counts down 3-2-1.
+  assert.equal(g.view().limit, TEACH + COUNT);
+  assert.equal(g.view().count, COUNT);
+  g.advance(TEACH + COUNT + 0.1);
   assert.ok(g.tick());
   assert.equal(g.phase, "play");
   assert.equal(g.view().limit, 40);
@@ -224,7 +243,8 @@ test("Double Down and Ham It Up boost Yap Trap points", () => {
   act(g, a, "pick", indexOf(g, b));
   act(g, b, "pick", indexOf(g, a));
   act(g, g.star, "pick", indexOf(g, a));
-  assert.equal(g.player(a).gain, (points.trick + points.laugh) * 2);
+  // a's fake fooled b and was the hot seat's favourite: a three-star Critic's Pick.
+  assert.equal(g.player(a).gain, (points.trick + points.laugh + 3 * points.star) * 2);
   assert.equal(g.player(b).gain, points.trick * 1.5);
 });
 
@@ -393,4 +413,240 @@ test("boss: a knocked-out player gets back up", () => {
   const q = boss.players.get(1);
   for (let t = 0; t < 8000; t += 2000) boss.hurt(q, t);
   assert.ok(!q.ko, "Bounce Back saved them");
+});
+
+// ---------------------------------------------------------------- small rooms and bots
+// Ticks the game clock like the big screen does, ten times a second.
+function tickFor(g, seconds, each = () => {}) {
+  for (let i = 0; i < seconds * 10; i++) { g.advance(.1); g.tick(); each(); }
+}
+
+test("every prompt has house answers", () => {
+  assert.equal(houseSize, allPrompts.length);
+  const g = new Game();
+  for (const q of allPrompts) {
+    g.prompt = q;
+    assert.ok(g.prompt && allPrompts.includes(q));
+  }
+});
+
+test("two players: house fakes make a real vote and score nothing", () => {
+  const {g} = room(2);
+  begin(g);
+  const [other] = others(g);
+  act(g, g.star, "answer", "the real one");
+  act(g, other, "answer", "my fake");
+  assert.equal(g.phase, "vote");
+  assert.equal(g.answers.length, ANSWERS);
+  assert.equal(g.options(other).length, ANSWERS - 1);
+  const house = g.answers.findIndex(a => a.house);
+  act(g, other, "pick", house);
+  act(g, g.star, "pick", indexOf(g, other));
+  assert.equal(g.phase, "reveal");
+  assert.equal(g.player(other).score, points.laugh + 2 * points.star);
+  assert.equal(g.player(g.star).score, 0);
+});
+
+test("bots join from the lobby, change level and never captain", () => {
+  const {g, ids} = room(1);
+  const bot = act(g, ids[0], "bot", "easy");
+  assert.equal(g.player(bot).bot, "easy");
+  assert.equal(g.captain, ids[0]);
+  act(g, ids[0], "level", bot);
+  assert.equal(g.player(bot).bot, "normal");
+  assert.ok(g.view().chat.some(c => c.id === bot), "bots say hello");
+  assert.throws(() => act(g, ids[0], "kick", ids[0]), /Only bots/);
+  act(g, ids[0], "kick", bot);
+  assert.equal(g.players.length, 1);
+  assert.throws(() => g.start(["yap"]), /Add a bot/);
+});
+
+test("a whole run with one person and three bots", () => {
+  const {g, ids} = room(1, {timer: "speedy"});
+  const me = ids[0];
+  for (const level of Object.keys(LEVELS)) act(g, me, "bot", level);
+  g.start(["yap", "hop", "yap", "road", "boss"]);
+  const seen = new Set();
+  let said = 0;
+  for (let guard = 0; g.phase !== "final" && guard < 6000; guard++) {
+    g.advance(.1);
+    g.tick();
+    seen.add(g.kind);
+    said = Math.max(said, g.chatSerial);
+    const view = g.view(me);
+    if (g.phase === "write" && !view.mine) act(g, me, "answer", "My answer " + g.turn + g.stage);
+    if (g.phase === "vote" && view.picked === undefined && g.options(me).length) act(g, me, "pick", g.options(me)[0]);
+    if (g.phase === "reveal") act(g, me, "next");
+    if (g.phase === "shop" && !g.shopped.has(me)) act(g, me, "ready");
+  }
+  assert.equal(g.phase, "final");
+  assert.deepEqual([...seen].filter(Boolean).sort(), ["boss", "hop", "road", "yap"]);
+  const bots = g.players.filter(p => p.bot);
+  assert.ok(bots.every(b => b.score > 0), "every bot scored");
+  assert.equal(g.history.rounds.length, 4, "every hot seat had a turn");
+  assert.ok(g.history.games.hop && bots.every(b => g.history.games.hop[b.id] > 20), "bots climb in Sky Hop");
+  assert.ok(g.history.games.road && bots.every(b => g.history.games.road[b.id] > 3), "bots cross in Road Rush");
+  assert.ok(said >= 3, "bots talked trash");
+});
+
+test("harder bots climb and cross farther", () => {
+  const totals = {hop: {easy: 0, hard: 0}, road: {easy: 0, hard: 0}};
+  for (const kind of ["hop", "road"]) for (let round = 0; round < 4; round++) {
+    const {g, ids} = room(1);
+    act(g, ids[0], "bot", "easy");
+    act(g, ids[0], "bot", "hard");
+    begin(g, [kind]);
+    tickFor(g, 40);
+    for (const b of g.players.filter(p => p.bot)) totals[kind][b.bot] += g.best[b.id] || 0;
+  }
+  assert.ok(totals.hop.hard > totals.hop.easy * 1.15, JSON.stringify(totals));
+  assert.ok(totals.road.hard > totals.road.easy * 1.15, JSON.stringify(totals));
+});
+
+test("bots fight the boss: they dodge, hit and answer", () => {
+  const {g, ids} = room(1);
+  act(g, ids[0], "bot", "hard");
+  act(g, ids[0], "bot", "normal");
+  begin(g, ["boss"]);
+  tickFor(g, 130);
+  assert.ok(["won", "lost"].includes(g.result) || g.phase !== "play");
+  const dmg = g.players.filter(p => p.bot).map(p => p.stat);
+  assert.ok(dmg.every(d => d > 50), "bots dealt damage: " + dmg);
+});
+
+// ---------------------------------------------------------------- the show
+test("Fact or Fib: everyone fakes the blank, the real answer can't be typed", () => {
+  const {g, ids} = room(3);
+  begin(g, ["fact"]);
+  assert.equal(g.phase, "write");
+  assert.equal(g.star, undefined);
+  const fact = g.fact;
+  assert.ok(FACTS.includes(fact) && g.prompt.includes("_____"));
+  assert.throws(() => act(g, ids[0], "answer", "The " + fact.answer.toUpperCase()), /real answer/);
+  for (const id of ids) act(g, id, "answer", "Fake " + id);
+  assert.equal(g.phase, "vote");
+  const truth = g.answers.findIndex(a => a.by === -1);
+  assert.equal(g.answers[truth].text, fact.answer);
+  assert.equal(g.answers.length, 4); // three fakes and the fact
+  autoBravo = false;
+  act(g, ids[0], "pick", truth);
+  act(g, ids[0], "bravo", indexOf(g, ids[2]));
+  act(g, ids[1], "pick", indexOf(g, ids[2]));
+  act(g, ids[1], "bravo", indexOf(g, ids[2]));
+  act(g, ids[2], "pick", truth);
+  assert.equal(g.phase, "vote", "waits for the last Bravo");
+  act(g, ids[2], "bravo", -1);
+  autoBravo = true;
+  assert.equal(g.phase, "reveal");
+  // ids[2]'s fake fooled one and got two Bravos: a three-star Critic's Pick.
+  assert.equal(g.critic.by, ids[2]);
+  assert.equal(g.critic.stars, 3);
+  assert.equal(g.player(ids[0]).score, points.guess);
+  assert.equal(g.player(ids[2]).score, points.guess + points.trick + 3 * points.star);
+  assert.ok(g.view().length > 0 && g.view(ids[0]).critic.stars === 3);
+});
+
+test("the last About You round of a full run is worth double", () => {
+  const {g} = room(3);
+  g.start(["yap2"]);
+  act(g, 0, "go");
+  assert.ok(g.view().double);
+  writeAll(g);
+  const [a] = others(g);
+  for (const id of g.players.map(p => p.id)) act(g, id, "pick", id === a ? indexOf(g, g.star) : g.options(id).find(i => g.answers[i].by !== g.star && !g.answers[i].house) ?? g.options(id)[0]);
+  assert.equal(g.player(a).gain % 2, 0);
+  assert.ok(g.player(a).gain >= points.guess * 2);
+});
+
+test("intros teach once, then go short", () => {
+  const {g} = room(3);
+  g.start(["yap", "yap"]);
+  assert.equal(g.view().limit, TEACH);
+  act(g, 0, "go");
+  while (g.phase !== "shop") act(g, 0, "skip");
+  act(g, 0, "go");
+  assert.equal(g.phase, "intro");
+  assert.equal(g.view().limit, INTRO);
+});
+
+test("the Critic's awards come before the podium and can change the winner", () => {
+  const {g, ids} = room(4);
+  g.start(["hop"]);
+  act(g, 0, "go");
+  g.input(ids[0], {s: 10}); g.input(ids[1], {s: 5});
+  Object.assign(g.player(ids[2]), {fooled: 4});
+  Object.assign(g.player(ids[3]), {caught: 2, worst: 3});
+  act(g, 0, "stop");
+  assert.equal(g.phase, "awards");
+  const titles = g.view().awards.map(a => a.title);
+  assert.deepEqual(titles, ["Master Faker", "Mind Reader", "Comeback"]);
+  assert.equal(g.player(ids[3]).score, placePoints(2, 4) + 2 * points.prize);
+  g.advance(g.limit("awards") + .1);
+  g.tick();
+  assert.equal(g.phase, "final");
+});
+
+test("a real show opens on a title card, longer the first time", () => {
+  const {g} = room(3);
+  act(g, 0, "start");
+  assert.equal(g.phase, "open");
+  assert.equal(g.view().premiere, true);
+  g.advance(g.limit("open") + .1);
+  g.tick();
+  assert.equal(g.phase, "intro");
+  assert.equal(g.kind, "yap");
+  act(g, 0, "lobby");
+  act(g, 0, "start");
+  assert.equal(g.view().premiere, false);
+  act(g, 0, "go");
+  assert.equal(g.phase, "intro");
+});
+
+test("the hot seat leaving before answering skips the round instead of hanging", () => {
+  const {g} = room(3, {timer: "speedy"});
+  begin(g, ["yap"]);
+  const star = g.star, round = g.turn;
+  for (const id of others(g)) act(g, id, "answer", "fake " + id);
+  g.player(star).online = false;
+  g.advance(500); g.tick();
+  assert.ok(g.turn !== round || g.phase !== "write", "moved on from the round");
+});
+
+test("Peek never crosses out the real fact", () => {
+  for (let k = 0; k < 60; k++) {
+    const {g, ids} = room(3);
+    begin(g, ["fact"]);
+    g.player(ids[0]).items = ["peek"];
+    for (const id of ids) act(g, id, "answer", "Fake " + id);
+    const crossed = g.view(ids[0]).crossed;
+    if (crossed !== undefined) assert.notEqual(g.answers[crossed].by, -1);
+  }
+});
+
+test("pressing Go twice on an action game keeps its 3-2-1", () => {
+  const {g} = room(3);
+  g.start(["hop"]);
+  g.act(0, {action: "go", phase: g.phase, revision: g.revision});
+  g.act(0, {action: "go", phase: g.phase, revision: g.revision});
+  assert.equal(g.phase, "intro");
+});
+
+test("New prompt in Fact or Fib brings a different fact", () => {
+  const {g} = room(3);
+  begin(g, ["fact"]);
+  const before = g.fact;
+  act(g, 0, "swap");
+  assert.notEqual(g.fact, before);
+});
+
+test("typing the hot seat's answer doesn't give it away", () => {
+  const {g} = room(3);
+  begin(g);
+  const [a, b] = others(g);
+  act(g, g.star, "answer", "Pizza");
+  act(g, a, "answer", "pizza"); // accepted: refusing would leak the truth
+  act(g, b, "answer", "Tacos");
+  assert.equal(g.phase, "vote");
+  assert.equal(g.answers.filter(x => x.text.toLowerCase() === "pizza").length, 1);
+  assert.ok(g.answers.some(x => x.by === g.star));
 });

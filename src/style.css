@@ -447,7 +447,8 @@ dialog input[readonly] { font-size: .9em; }
 @keyframes stamp { from { transform: rotate(30deg) scale(2.4); opacity: 0; } }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; animation-delay: 0s !important; transition: none !important; }
+  /* Keep the show's timing (delays), drop the movement. */
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition: none !important; }
 }
 
 /* ---------- Small phones & short TVs ---------- */
@@ -675,3 +676,472 @@ body[data-phase="play"][data-view="phone"] header .code { visibility: hidden; }
 /* The moving backdrop costs a full-screen redraw every frame: hold it still while a game is on. */
 body[data-phase="play"] .rays, body[data-phase="play"] .beam { animation-play-state: paused; }
 .fight[data-mode="clash"] .pad { visibility: hidden; }
+
+/* ---------------------------------------------------------------- bots */
+.player.bot { border-style: dashed; }
+.player span .icon { width: 1em; height: 1em; margin-right: .25em; vertical-align: -.12em; color: var(--aqua); }
+/* Tap to cycle a bot's level. Colour shows the level at a glance. */
+button.level {
+  flex: none; min-height: 0; padding: .2em .65em; border-radius: 99px; font: 900 .78em var(--body);
+  border: 2px solid var(--ink); color: var(--ink); background: var(--lime); box-shadow: 0 .15em 0 var(--ink);
+}
+button.level.normal { background: var(--yellow); }
+button.level.hard { background: var(--pink); }
+.bots { display: flex; flex-wrap: wrap; gap: .5em; width: 100%; align-items: center; }
+.bot-chip {
+  position: relative; display: flex; align-items: center; gap: .45em; padding: .3em .55em .3em .35em;
+  border-radius: 1em; border: 2px dashed rgba(255,255,255,.3); background: rgba(36,13,65,.6); flex: 1 1 100%;
+}
+.bot-chip .avatar { width: 2.1em; height: 2.1em; }
+.bot-chip span { flex: 1; min-width: 0; font-weight: 900; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bot-chip .kick { position: static; opacity: 1; flex: none; width: 1.7em; height: 1.7em; }
+button.add-bot {
+  flex: 1 1 auto; display: inline-flex; align-items: center; justify-content: center; gap: .4em; min-height: 2.6em;
+  border-radius: 1em; border: 3px dashed rgba(255,255,255,.35); background: none; color: var(--cream); font: 900 .95em var(--body);
+}
+button.add-bot .icon { width: 1.3em; height: 1.3em; color: var(--aqua); }
+button.add-bot:disabled { opacity: .4; }
+
+/* House fakes in the reveal. */
+.result .house {
+  display: inline-grid; place-items: center; width: 1.9em; height: 1.9em; border-radius: 50%;
+  background: var(--lilac); color: var(--ink); border: 2px solid var(--ink);
+}
+.result .house .icon { width: 1.1em; height: 1.1em; }
+
+/* Trash talk bubbles. On the big screen they sit bottom left; on phones, at the top. */
+#chatter {
+  position: fixed; z-index: 40; left: 1.2em; bottom: 1.2em; display: flex; flex-direction: column; gap: .5em;
+  max-width: min(30em, calc(100vw - 2.4em)); pointer-events: none;
+}
+#chatter .bubble {
+  display: flex; align-items: center; gap: .6em; padding: .55em .9em .55em .55em; border-radius: 1.2em 1.2em 1.2em .3em;
+  background: var(--cream); color: var(--ink); border: 3px solid var(--ink); box-shadow: 0 .3em 0 var(--ink);
+  animation: bubble-in .35s var(--pop) both, bubble-out .4s ease-in 5.9s forwards;
+}
+#chatter .bubble .avatar { width: 2.6em; height: 2.6em; flex: none; }
+#chatter .bubble b { display: block; font-size: .78em; text-transform: uppercase; letter-spacing: .04em; color: var(--violet); }
+#chatter .bubble span { display: block; font: 1.15em/1.15 var(--display); }
+@keyframes bubble-in { from { opacity: 0; transform: translateY(.8em) scale(.85); } }
+@keyframes bubble-out { to { opacity: 0; transform: translateY(-.4em); } }
+body[data-view="phone"] #chatter { left: 50%; bottom: auto; top: 4.4em; transform: translateX(-50%); font-size: .85em; width: max-content; max-width: calc(100vw - 2em); }
+body[data-view="home"] #chatter, body[data-view="join"] #chatter { display: none; }
+@media (prefers-reduced-motion: reduce) { #chatter .bubble { animation: bubble-out .4s ease-in 5.9s forwards; } }
+
+
+/* ================= The show: hosts, reveal, awards, podium ================= */
+
+/* Mic and Vera's mouths move while their voice plays. */
+.mascot .mouth { transform-box: fill-box; transform-origin: 50% 30%; }
+body[data-talking="mic"] .host-mic .mouth,
+body[data-talking="vera"] .host-vera .mouth { animation: talk .19s ease-in-out infinite alternate; }
+body[data-talking="vera"] .host-vera .mouth { animation-duration: .23s; }
+@keyframes talk { from { transform: scaleY(.35) scaleX(1.05); } to { transform: scaleY(1.25); } }
+body[data-talking="mic"] .host-mic, body[data-talking="vera"] .host-vera { animation: chatterbob .5s ease-in-out infinite alternate; }
+@keyframes chatterbob { to { transform: translateY(-.15em) rotate(-1.5deg); } }
+
+/* The host corner: whoever is talking pops up at the bottom right. */
+#hosts { position: fixed; right: 1.2em; bottom: 0; z-index: 40; pointer-events: none; display: flex; align-items: flex-end; }
+#hosts .mascot { width: 7.5em; height: auto; margin-bottom: -1.6em; transform: translateY(120%); transition: transform .35s var(--pop); filter: drop-shadow(0 .4em .6em rgba(10,0,30,.5)); }
+#hosts .mascot + .mascot { margin-left: -2em; }
+body[data-talking="mic"] #hosts .host-mic, body[data-talking="vera"] #hosts .host-vera { transform: translateY(0); animation: none; }
+body:not([data-view="screen"]) #hosts,
+body[data-phase="open"] #hosts, body[data-phase="play"] #hosts, body[data-phase="final"] #hosts,
+body[data-phase="awards"] #hosts, body[data-phase="reveal"] #hosts .host-vera { display: none; }
+
+/* ---------- Cold open ---------- */
+.open-show { display: grid; grid-template-columns: 1fr minmax(0, 2.2fr) 1fr; align-items: end; min-height: calc(100dvh - 7em); gap: 1em; position: relative; }
+.open-show .title { align-self: center; display: flex; flex-direction: column; align-items: center; gap: .8em; text-align: center; }
+.open-show .title .wordmark { font-size: 6.5em; animation: drop .8s var(--pop) .3s both; }
+.open-show .title p { margin: 0; color: var(--lilac); text-transform: uppercase; letter-spacing: .2em; font-size: .9em; animation: slide .5s ease 1.2s both; }
+.open-show .cast { display: flex; flex-wrap: wrap; justify-content: center; gap: .6em 1em; }
+.open-show .cast span { display: flex; flex-direction: column; align-items: center; gap: .2em; animation: pop .5s var(--pop) both; animation-delay: calc(1.4s + var(--i) * 160ms); }
+.open-show .cast .avatar { width: 4em; height: 4em; animation: bob 2s ease-in-out infinite; animation-delay: calc(var(--i) * -.3s); }
+.open-show .spot { position: relative; display: flex; flex-direction: column; align-items: center; }
+.open-show .spot::before { content: ""; position: absolute; inset: -30vh -2em -1em; background: radial-gradient(50% 60% at 50% 70%, rgba(255,240,200,.22), transparent 70%); clip-path: polygon(40% 0, 60% 0, 100% 100%, 0 100%); }
+.open-show .spot .mascot { width: 100%; max-width: 15em; height: auto; position: relative; filter: drop-shadow(0 .6em 0 rgba(10,0,30,.4)); }
+.open-show .spot.left { animation: enterleft .8s var(--pop) both; }
+.open-show .spot.right { animation: enterright .8s var(--pop) .5s both; }
+.name-tag { position: relative; margin-top: -.6em; font-family: var(--display); font-size: 1.5em; background: var(--yellow); color: var(--ink); padding: .15em .7em; border-radius: .5em; border: 3px solid var(--ink); box-shadow: 0 .15em 0 var(--ink); transform: rotate(-3deg); text-align: center; }
+.name-tag small { display: block; font-family: var(--body); font-size: .5em; letter-spacing: .15em; text-transform: uppercase; }
+.right .name-tag { background: var(--pink); color: #fff; transform: rotate(3deg); }
+.open-show .skip { position: absolute; right: 0; top: 0; }
+@keyframes enterleft { from { transform: translateX(-60%) rotate(-10deg); opacity: 0; } }
+@keyframes enterright { from { transform: translateX(60%) rotate(10deg); opacity: 0; } }
+
+/* Phones: one big message while the TV does the show. */
+.look-up { align-items: center; justify-content: center; text-align: center; min-height: calc(100dvh - 7em); gap: .8em; }
+.look-up > .icon { width: 5em; height: 5em; color: var(--aqua); animation: bob 1.4s ease-in-out infinite; }
+.look-up h1 { font-size: 2.6em; }
+.look-up .wordmark { font-size: clamp(2.6rem, 16vw, 5rem); }
+
+/* ---------- Stage cards ---------- */
+.badge { position: relative; }
+.badge .double { position: absolute; right: -.3em; top: -.2em; font-family: var(--display); font-weight: 400; font-size: 2.6em; color: var(--ink); background: var(--yellow); border: 4px solid var(--ink); border-radius: 50%; width: 1.9em; height: 1.9em; display: grid; place-items: center; transform: rotate(12deg); animation: pop .6s var(--pop) .5s both, throb 1s ease-in-out 1.2s infinite; }
+.countdown { position: relative; height: 1em; font-size: 7em; width: 100%; }
+.controller .countdown { font-size: 5em; }
+.countdown b { position: absolute; inset: 0; text-align: center; font-family: var(--display); font-weight: 400; line-height: 1; color: var(--yellow); text-shadow: 0 .06em 0 var(--ink); animation: count 1s ease-out var(--d) both; }
+.countdown b:last-child { color: var(--lime); animation-duration: 1.4s; }
+@keyframes count { 0% { transform: scale(2.4); opacity: 0; } 18% { transform: scale(1); opacity: 1; } 80% { opacity: 1; } 100% { transform: scale(.85); opacity: 0; } }
+
+/* Fact or Fib: the missing word. */
+.blank { display: inline-block; min-width: 3.5em; text-align: center; color: var(--violet); border-bottom: .12em solid var(--violet); line-height: 1; animation: throb 1.6s ease-in-out infinite; }
+.intro.fact .featured .art { width: 4.6em; height: 4.6em; }
+.play.recap .intro.fact .featured .art { width: 3.4em; height: 3.4em; }
+
+/* ---------- Bravo ---------- */
+.bravo-step { display: flex; flex-direction: column; gap: .6em; animation: pop .4s var(--pop) both; }
+.bravo-step h2 { margin: 0; display: flex; align-items: center; justify-content: center; gap: .3em; }
+.bravo-step .sub { margin: 0; text-align: center; }
+.bravo-step h2 .icon, .choice.fan .letter .icon { color: var(--yellow); }
+.choice.fan .letter { background: var(--ink); }
+.bravoed { display: flex; align-items: center; gap: .3em; margin: .3em 0 0; color: var(--violet); }
+.bravoed .icon { color: var(--yellow); flex: none; }
+.stars { display: inline-flex; gap: .1em; }
+.stars i { display: inline-flex; color: rgba(36,13,65,.25); }
+.stars i.on { color: var(--yellow); }
+.critic-note { display: flex; align-items: center; justify-content: center; gap: .4em; font-family: var(--display); font-size: 1.4em; margin: 0; }
+.critic-note .stars i { color: rgba(255,255,255,.2); }
+.critic-note .stars i.on { color: var(--yellow); }
+
+/* ---------- The reveal, on the big screen's schedule ---------- */
+body[data-view="screen"] .play.reveal-show { gap: .8em; }
+body[data-view="screen"] .play.reveal-show .result { animation: none; transition: none; }
+.reveal-show .result { overflow: visible; }
+.reveal-show .result strong { order: -1; }
+.reveal-show .result .by { min-height: 1.9em; animation: authorin .5s var(--pop) calc(var(--d) + 300ms) both; }
+.reveal-show .result .voters span { display: inline-flex; animation: flyin .5s var(--pop) both; animation-delay: calc(var(--d) + 700ms + var(--k) * 140ms); }
+.reveal-show .result .stamp { animation: stamp .35s var(--pop) calc(var(--d) + 1100ms) both; }
+.reveal-show .result .bravos { display: inline-flex; align-items: center; gap: .1em; color: #b47b00; font-family: var(--display); font-weight: 400; }
+.reveal-show .result .bravos .icon { color: var(--yellow); width: 1.3em; height: 1.3em; filter: drop-shadow(0 2px 0 var(--ink)); }
+body[data-view="screen"] .play.reveal-show .result.picked { animation: spotlight 1.2s ease var(--d) both; }
+body[data-view="screen"] .play.reveal-show .result.unpicked { animation: dim .6s ease var(--d) both; }
+body[data-view="screen"] .play.reveal-show .result.real { animation: drumroll 1.2s ease-in-out calc(var(--d) - 1200ms) both, becomereal .8s var(--pop) var(--d) both; background: var(--lime); }
+.reveal-show .result.real::after { content: ""; position: absolute; inset: -40%; z-index: -1; pointer-events: none; background: repeating-conic-gradient(rgba(255,207,34,.5) 0 12deg, transparent 12deg 30deg); border-radius: 50%; animation: burst 1.6s ease-out var(--d) both; }
+@keyframes authorin { from { transform: translateY(.5em) scale(.8); opacity: 0; } }
+@keyframes flyin { from { transform: translate(-1.5em, -2.5em) scale(.2) rotate(-30deg); opacity: 0; } }
+@keyframes spotlight { 0% { transform: scale(1); } 25% { transform: scale(1.07); box-shadow: 0 0 0 .35em var(--yellow), 0 .5em 1.2em rgba(0,0,0,.4); } 100% { transform: scale(1); } }
+@keyframes dim { to { opacity: .55; filter: saturate(.6); } }
+@keyframes drumroll { 0%, 100% { transform: none; } 20%, 60% { transform: rotate(-1.4deg) scale(1.02); } 40%, 80% { transform: rotate(1.4deg) scale(1.02); } }
+@keyframes becomereal { 0% { background: var(--cream); transform: scale(1); } 40% { transform: scale(1.14) rotate(-2deg); } 100% { background: var(--lime); transform: none; } }
+@keyframes burst { 0% { transform: scale(.2) rotate(0); opacity: 0; } 20% { opacity: 1; } 100% { transform: scale(1.3) rotate(60deg); opacity: 0; } }
+body[data-view="screen"] .play.reveal-show .scores { animation: rise .6s var(--pop) var(--d) both; }
+.reveal-show .scores span { animation: pop .45s var(--pop) both; animation-delay: calc(var(--d) + var(--i) * 90ms); }
+.reveal-show .scores small { animation: gainpop .6s var(--pop) both; animation-delay: calc(var(--d) + 500ms + var(--i) * 90ms); }
+@keyframes gainpop { 0% { transform: translateY(.6em) scale(.4); opacity: 0; } 70% { transform: translateY(-.2em) scale(1.3); opacity: 1; } }
+
+/* Vera's Critic's Pick card takes over the middle of the screen. */
+.critic-card {
+  position: fixed; left: 50%; top: 50%; z-index: 30; width: min(46em, 92vw); display: flex; align-items: flex-end; gap: 1.2em;
+  padding: 1.2em 1.6em 1.2em 1em; border-radius: 1.4em; background: var(--ink); border: .25em solid var(--pink);
+  box-shadow: 0 0 0 100vmax rgba(15,3,35,.7), 0 1em 3em rgba(0,0,0,.6);
+  transform: translate(-50%, -50%);
+  animation: criticin .6s var(--pop) var(--d) both, criticout .45s ease-in calc(var(--d) + 4800ms) forwards;
+}
+.critic-card .mascot { width: 9em; height: auto; flex: none; margin: -3em 0 -1.2em; }
+.critic-card .verdict { display: flex; flex-direction: column; gap: .35em; min-width: 0; }
+.critic-card small { font-family: var(--display); font-size: 1.3em; color: var(--pink); text-transform: uppercase; letter-spacing: .12em; }
+.critic-card strong { font-family: var(--display); font-weight: 400; font-size: 2.2em; line-height: 1.1; }
+.critic-card .author { display: flex; align-items: center; gap: .4em; color: var(--lilac); }
+.critic-card .author .avatar { width: 2em; height: 2em; }
+.critic-card .stars { font-size: 2.2em; gap: .15em; }
+.critic-card .stars i { color: rgba(255,255,255,.15); }
+.critic-card .stars i.on { color: var(--yellow); animation: starpop .45s var(--pop) both; animation-delay: calc(var(--d) + 1300ms + var(--k) * 380ms); filter: drop-shadow(0 .08em 0 #8a5a00); }
+.critic-card .bonus { font-family: var(--display); font-weight: 400; font-size: 1.8em; color: var(--lime); animation: gainpop .6s var(--pop) calc(var(--d) + 3300ms) both; }
+@keyframes criticin { from { transform: translate(-50%, -30%) scale(.6) rotate(-4deg); opacity: 0; box-shadow: 0 0 0 100vmax rgba(15,3,35,0); } }
+@keyframes criticout { to { transform: translate(-50%, -50%) scale(.8); opacity: 0; box-shadow: 0 0 0 100vmax rgba(15,3,35,0); visibility: hidden; } }
+@keyframes starpop { 0% { transform: scale(0) rotate(-90deg); color: rgba(255,255,255,.15); } 60% { transform: scale(1.5) rotate(10deg); } 100% { color: var(--yellow); } }
+
+/* ---------- Awards ---------- */
+.awards-show { align-items: center; gap: 1.4em; }
+.critic-podium { display: flex; align-items: flex-end; gap: 1em; }
+.critic-podium .mascot { width: 8em; height: auto; animation: enterleft .7s var(--pop) both; }
+.critic-podium h1 { font-size: 3.2em; color: var(--yellow); animation: drop .6s var(--pop) .3s both; }
+.award-cards { display: flex; flex-wrap: wrap; justify-content: center; gap: 1.2em; }
+.award-card {
+  width: 13em; display: flex; flex-direction: column; align-items: center; gap: .2em; text-align: center; padding: 1em .8em 1.1em;
+  color: var(--ink); background: var(--cream); border: 4px solid var(--ink); border-radius: 1.2em; box-shadow: 0 .35em 0 var(--ink);
+  animation: awardin .8s var(--pop) var(--d) both;
+}
+.award-card:nth-child(4n+1) { background: var(--yellow); } .award-card:nth-child(4n+2) { background: var(--aqua); }
+.award-card:nth-child(4n+3) { background: var(--lime); } .award-card:nth-child(4n+4) { background: #ffb3cf; }
+.award-card .faces { display: flex; }
+.award-card .faces .avatar { width: 4.5em; height: 4.5em; }
+.award-card .faces .avatar + .avatar { margin-left: -1.2em; }
+.award-card small { font-size: .85em; opacity: .75; }
+.award-card h2 { font-size: 1.7em; margin: 0; }
+.award-card p { margin: 0; font-size: 1.15em; }
+.award-card b { font-family: var(--display); font-weight: 400; font-size: 1.5em; color: var(--violet); }
+@keyframes awardin { 0% { transform: rotateY(90deg) scale(.6); opacity: 0; } 60% { transform: rotateY(-10deg) scale(1.08); opacity: 1; } }
+
+/* ---------- Podium ---------- */
+.podium-show { align-items: center; gap: 1em; position: relative; }
+.podium-show .winner-line { font-size: 3.4em; color: var(--yellow); min-height: 1.1em; animation: drop .7s var(--pop) var(--d) both; }
+.podium { display: flex; align-items: flex-end; justify-content: center; gap: 1em; }
+.podium .step { display: flex; flex-direction: column; align-items: center; gap: .25em; width: 11em; animation: podiumup .9s var(--pop) var(--d) both; }
+.podium .step .avatar { width: 6em; height: 6em; filter: drop-shadow(0 .3em 0 rgba(10,0,30,.4)); }
+.podium .step.p1 .avatar { width: 8em; height: 8em; animation: bob 1.6s ease-in-out calc(var(--d) + 900ms) infinite; }
+.podium .step strong { font-size: 1.3em; }
+.podium .step > b { font-family: var(--display); font-weight: 400; font-size: 1.6em; color: var(--yellow); }
+.podium .block { width: 100%; display: grid; place-items: center; font-family: var(--display); font-size: 3em; color: var(--ink); background: var(--lilac); border: 4px solid var(--ink); border-bottom: 0; border-radius: .25em .25em 0 0; }
+.podium .p1 .block { height: 2.6em; background: var(--yellow); }
+.podium .p2 .block { height: 1.8em; background: var(--aqua); }
+.podium .p3 .block { height: 1.2em; background: var(--pink); }
+.podium .crown .icon { width: 3em; height: 3em; animation: pop .6s var(--pop) calc(var(--d) + 600ms) both; }
+.podium-show .board.rest { max-width: 36em; font-size: .9em; animation: slide .5s ease calc(var(--d) + 300ms) both; }
+.podium-show .host-pair { position: absolute; left: 0; bottom: 0; display: flex; align-items: flex-end; }
+.podium-show .host-pair .mascot { width: 7em; height: auto; animation: enterleft .7s var(--pop) var(--d) both; }
+.podium-show .host-pair .mascot + .mascot { margin-left: -1.6em; }
+@keyframes podiumup { from { transform: translateY(70%); opacity: 0; } }
+.final-phone { align-items: center; text-align: center; gap: .5em; }
+.final-phone .avatar { width: 7em; height: 7em; animation: pop .6s var(--pop) both; }
+.final-phone .place { display: flex; flex-direction: column; align-items: center; font-family: var(--display); font-size: 2.4em; color: var(--yellow); }
+.final-phone.won .avatar { animation: pop .6s var(--pop) both, bob 1.6s ease-in-out .6s infinite; }
+
+@media (max-width: 760px) {
+  .open-show { grid-template-columns: 1fr; }
+  .open-show .spot { display: none; }
+  .critic-card { flex-direction: column; align-items: center; text-align: center; }
+  .podium .step { width: 7em; }
+}
+
+/* Room for the phone keyboard. */
+body[data-view="phone"] main { padding-bottom: var(--kb, 0px); }
+button.choice.chosen { animation: chosen .4s var(--pop); }
+@keyframes chosen { 40% { transform: scale(1.05); } }
+
+/* The reveal must fit a TV without scrolling: compact prompt, answers in a grid. */
+.play.reveal-show .intro { gap: .4em; }
+.play.reveal-show .featured .avatar, .play.reveal-show .featured .art { width: 2.8em; height: 2.8em; }
+.play.reveal-show .featured h1 { font-size: 1.9em; }
+.play.reveal-show .question { font-size: 1.3em; padding: .4em .9em .45em; }
+.play.reveal-show .choices { grid-template-columns: repeat(auto-fit, minmax(16em, 1fr)); gap: .8em; width: 100%; }
+.play.reveal-show .result.real { grid-column: auto; justify-self: stretch; width: auto; font-size: 1.05em; }
+.play.reveal-show .result { gap: .2em; padding: .5em .8em .55em; }
+.play.reveal-show .result strong { font-size: 1.25em; }
+.play.reveal-show .result .by { min-height: 1.6em; }
+.play.reveal-show .result .by .avatar, .play.reveal-show .result .by .art { width: 1.6em; height: 1.6em; }
+.play.reveal-show > .big { margin-top: 0; }
+
+/* The Critic's card hugs its contents. */
+.critic-card { width: auto; max-width: min(46em, 92vw); padding-right: 2.2em; }
+.critic-card .mascot { margin-top: -4em; }
+
+/* Bot chat stays clear of the hosts on the title card. */
+body[data-phase="open"] #chatter { top: 5.5em; bottom: auto; }
+
+/* Keep the giant countdown digits inside the screen while they scale. */
+.countdown b { left: 30%; right: 30%; }
+
+/* ================= Visual pass: the critic's notes ================= */
+
+/* Secondary actions are ghost pills, not web links. */
+.text-btn {
+  text-decoration: none; opacity: 1; padding: .45em 1.1em; border: 2px solid rgba(255,244,224,.55); border-radius: 99px;
+  color: var(--cream); font-size: .95em; transition: border-color .15s, color .15s, background .15s;
+}
+.text-btn:hover { border-color: var(--yellow); background: rgba(255,207,34,.1); }
+dialog .text-btn { border-color: rgba(36,13,65,.35); }
+.tools { display: flex; flex-wrap: wrap; justify-content: center; gap: .5em; }
+
+/* No lonely last words. */
+.question, .how, h1, h2, .hero-card strong, .critic-card strong, .result strong { text-wrap: balance; }
+
+/* Timers: a clean number pill with a progress bar under it. */
+.timer { position: relative; background: var(--cream); }
+.timer::after {
+  content: ""; position: absolute; left: .55em; right: .55em; bottom: -.5em; height: .26em; border-radius: 9px;
+  background: linear-gradient(90deg, var(--yellow) calc(var(--p) * 100%), rgba(255,255,255,.18) 0);
+}
+.timer.low { background: var(--cream); }
+.timer.low::after { background: linear-gradient(90deg, var(--pink) calc(var(--p) * 100%), rgba(255,255,255,.18) 0); }
+.timer.over { background: var(--pink); color: #fff; }
+.timer.over::after { display: none; }
+
+/* Stage cards: one template, and it always fits the TV. */
+.play.stage-card { min-height: 0; flex: 1; justify-content: center; gap: 1em; }
+.play.stage-card .badge .art { width: min(12em, 26vh); height: min(12em, 26vh); }
+.play.stage-card .stage-name { font-size: 3.6em; }
+.play.stage-card .how { font-size: 1.5em; max-width: 30em; text-align: center; }
+/* 3-2-1 takes over the whole screen instead of pushing the card around. */
+.countdown { position: fixed; left: 0; right: 0; top: 50%; height: 1em; translate: 0 -50%; font-size: min(16em, 40vh); z-index: 45; pointer-events: none; width: auto; }
+.controller .countdown { font-size: 9em; }
+.countdown b { left: 0; right: 0; -webkit-text-stroke: .03em var(--ink); paint-order: stroke fill; }
+
+/* The host dock: Mic and Vera keep their places and are never cut off. */
+#hosts .mascot { margin-bottom: 0; }
+body[data-phase="reveal"] #hosts .host-vera { display: block; visibility: hidden; }
+body[data-phase="shop"] #hosts, body[data-phase="lobby"] #hosts { display: none; }
+
+/* ---------- Reveal: every beat takes centre stage, then joins the grid ---------- */
+.play.reveal-show { flex: 1; }
+.play.reveal-show .choices { display: flex; flex-wrap: wrap; justify-content: center; align-content: center; gap: 1em; width: 100%; flex: 1; }
+.play.reveal-show .result, .play.reveal-show .result.real {
+  flex: 0 1 calc((100% - (var(--cols) - 1) * 1em) / var(--cols)); width: auto; min-width: 0; justify-self: auto;
+  font-size: 1.15em; padding: .7em 1em .75em; gap: .4em;
+}
+.play.reveal-show.many .result { font-size: 1em; }
+.play.reveal-show .result strong { font-size: 1.55em; line-height: 1.15; padding-right: 2.8em; }
+.play.reveal-show .result .by { min-height: 2.2em; gap: .5em; }
+.play.reveal-show .result .by .avatar, .play.reveal-show .result .by .art { width: 2.2em; height: 2.2em; }
+.play.reveal-show .result .voters { display: inline-flex; gap: 0; margin-left: auto; }
+.play.reveal-show .result .voters .avatar { width: 2.3em; height: 2.3em; }
+.play.reveal-show .result .voters span + span { margin-left: -.5em; }
+.play.reveal-show .result .stamp { top: -.85em; right: .7em; font-size: 1.3em; }
+/* Waiting cards are face-down-ish; each settles in after its hero moment. */
+body[data-view="screen"] .play.reveal-show .result.picked { animation: settle .55s var(--pop) var(--d) both; }
+body[data-view="screen"] .play.reveal-show .result.unpicked { animation: settledim .6s ease var(--d) both; }
+body[data-view="screen"] .play.reveal-show .result.real { animation: settle .55s var(--pop) var(--d) both, becomereal .8s var(--pop) var(--d) both; }
+.reveal-show .result.real::after { display: none; }
+.reveal-show .result .by { animation: authorin .45s var(--pop) calc(var(--d) + 100ms) both; }
+.reveal-show .result .voters span { animation-delay: calc(var(--d) + 250ms + var(--k) * 90ms); }
+.reveal-show .result .stamp { animation: stamp .35s var(--pop) calc(var(--d) + 400ms) both; }
+@keyframes settle { from { opacity: .4; transform: scale(.95); filter: saturate(.3); } 60% { transform: scale(1.04); } }
+@keyframes settledim { from { opacity: .4; filter: saturate(.3); } to { opacity: .5; filter: saturate(.5); } }
+
+.hero-card {
+  position: fixed; left: 50%; top: 53%; z-index: 32; width: min(58em, 88vw); translate: -50% -50%; pointer-events: none;
+  display: flex; flex-direction: column; align-items: center; gap: .55em; text-align: center; padding: 1.2em 2em 1.5em;
+  color: var(--ink); background: var(--cream); border: .3em solid var(--ink); border-radius: 1.6em;
+  box-shadow: 0 .45em 0 var(--ink), 0 0 0 100vmax rgba(15,3,35,.62);
+  animation: heroin .5s var(--pop) var(--d) both, heroout .4s ease-in calc(var(--d) + var(--stay)) forwards;
+}
+.hero-card .label { font-family: var(--display); font-size: 1.5em; letter-spacing: .12em; text-transform: uppercase; color: var(--pink); }
+.hero-card strong { font-family: var(--display); font-weight: 400; font-size: 3.4em; line-height: 1.05; max-width: 15em; }
+.hero-voters { display: flex; flex-wrap: wrap; justify-content: center; gap: .4em 1.2em; min-height: 6.4em; }
+.hero-voters span { display: flex; flex-direction: column; align-items: center; gap: .15em; animation: flyin .5s var(--pop) both; animation-delay: calc(var(--d) + 500ms + var(--k) * 150ms); }
+.hero-voters .avatar { width: 4.6em; height: 4.6em; filter: drop-shadow(0 .2em 0 rgba(20,4,45,.35)); }
+.hero-voters b { font-size: 1.2em; }
+.hero-voters .nobody { font-family: var(--display); font-size: 1.8em; align-self: center; }
+.hero-stamp { display: flex; align-items: center; justify-content: center; gap: .9em; flex-wrap: wrap; animation: slam .4s var(--pop) calc(var(--d) + 1000ms) both; }
+.hero-stamp i { font-family: var(--display); font-style: normal; font-size: 2.2em; color: #fff; background: var(--pink); padding: .05em .55em .1em; border: .12em solid var(--ink); border-radius: .3em; transform: rotate(-6deg); box-shadow: 0 .1em 0 var(--ink); }
+.hero-by { display: flex; align-items: center; gap: .4em; font-size: 1.5em; }
+.hero-by .avatar, .hero-by .art, .hero-by .house { width: 1.9em; height: 1.9em; }
+.hero-card .points { font-family: var(--display); font-weight: 400; font-size: 2.4em; color: var(--violet); }
+.hero-card .points small { font-size: .55em; }
+.hero-card.real { background: var(--lime); }
+.hero-card.real .label { color: var(--ink); }
+.hero-card.real .hero-stamp i { background: var(--yellow); color: var(--ink); }
+.hero-card.real::before {
+  content: ""; position: absolute; inset: -45%; z-index: -1; border-radius: 50%; pointer-events: none;
+  background: repeating-conic-gradient(rgba(255,207,34,.55) 0 12deg, transparent 12deg 30deg);
+  animation: burst 1.8s ease-out var(--d) both;
+}
+@keyframes heroin { from { opacity: 0; visibility: hidden; transform: scale(.55) rotate(-5deg); box-shadow: 0 .45em 0 var(--ink), 0 0 0 100vmax rgba(15,3,35,0); } }
+@keyframes heroout { to { opacity: 0; visibility: hidden; transform: scale(.4) translateY(30%); box-shadow: 0 .45em 0 var(--ink), 0 0 0 100vmax rgba(15,3,35,0); } }
+@keyframes slam { from { transform: scale(2.6) rotate(8deg); opacity: 0; } 70% { transform: scale(.94); opacity: 1; } }
+
+/* Scores: a readable rail of chips. */
+.play.reveal-show .scores { font-size: 1.3em; gap: .5em .7em; }
+.play.reveal-show.many .scores { font-size: 1.1em; }
+.reveal-show .scores .avatar { width: 2.3em; height: 2.3em; }
+.reveal-show .scores span { padding: .3em .9em .3em .35em; background: rgba(36,13,65,.85); border: 2px solid rgba(255,255,255,.15); }
+.reveal-show .scores small { font-family: var(--display); font-size: 1em; }
+
+/* The Critic's Pick is the signature moment: give it the screen. */
+.critic-card { width: min(62em, 90vw); max-width: none; padding: 1.4em 2.4em 1.4em 1.2em; gap: 1.6em; box-shadow: 0 0 0 100vmax rgba(15,3,35,.86), 0 1em 3em rgba(0,0,0,.6); }
+.critic-card .mascot { width: 13em; margin: -5em 0 -1.4em; }
+.critic-card .verdict { gap: .45em; flex: 1; }
+.critic-card small { font-size: 1.6em; }
+.critic-card strong { font-size: 3em; }
+.critic-card .author { font-size: 1.3em; }
+.critic-card .stars { font-size: 3.4em; }
+.critic-card .bonus { font-size: 2.4em; }
+
+/* Phones: the Bravo step pops once, then stays solid. */
+.bravo-step { animation: none; width: 100%; }
+.fresh .bravo-step { animation: pop .4s var(--pop) both; }
+.bravo-step .choices { width: 100%; }
+.bravo-step > .text-btn { align-self: center; }
+.choice.fan { width: 100%; }
+
+/* Phone fight: the PUSH pad never covers the hearts; the quiz panel owns the screen. */
+.fight .clash { inset: auto; top: 4.5rem; left: 1rem; right: 1rem; bottom: calc(4.4rem + env(safe-area-inset-bottom)); }
+.fight[data-mode="quiz"] .alert { visibility: hidden; }
+.fight .recall { inset: 3.2rem .8rem calc(4rem + env(safe-area-inset-bottom)); justify-content: flex-start; padding-top: 1.4em; overflow-y: auto; }
+.fight .recall .tag { font-size: 1.3em; }
+
+/* Boss screen: the memory card stays above the players. */
+.arena.boss .recall { top: 44%; max-height: 54vh; overflow: hidden; }
+.arena.boss .recall .tag { font-size: 1.5em; }
+
+/* Phones: one slim chat toast at a time. */
+body[data-view="phone"] #chatter { font-size: .72em; top: 4.2em; }
+body[data-view="phone"] #chatter .bubble { padding: .35em .8em .35em .35em; box-shadow: 0 .18em 0 var(--ink); max-width: calc(100vw - 2em); }
+body[data-view="phone"] #chatter .bubble .avatar { width: 2em; height: 2em; }
+body[data-view="phone"] #chatter .bubble > div { min-width: 0; }
+body[data-view="phone"] #chatter .bubble span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Phone results: zero isn't a win. */
+.gain.zero { color: var(--lilac); }
+.recap .sub { font-size: 1.2em; font-weight: 800; text-align: center; }
+
+/* Phone final: you, then the winner, then your awards. */
+.final-phone .place { font-size: 2em; }
+.final-phone .place .icon { width: 1.6em; height: 1.6em; }
+.final-phone .gain.mine { color: var(--cream); }
+.winner-chip { display: flex; align-items: center; gap: .5em; margin: .4em 0 0; padding: .4em 1em .4em .5em; border-radius: 99px; background: rgba(36,13,65,.8); border: 2px solid var(--yellow); font-size: 1.15em; }
+.winner-chip .icon { width: 1.4em; height: 1.4em; color: var(--yellow); }
+.winner-chip .avatar { width: 2.2em; height: 2.2em; }
+.winner-chip span { color: var(--yellow); font-family: var(--display); }
+.award-chip { display: inline-flex; align-items: center; gap: .35em; padding: .3em .8em; border-radius: 99px; background: var(--aqua); color: var(--ink); font-weight: 900; }
+.award-chip .icon { width: 1.2em; height: 1.2em; }
+.final-phone > .big { margin-top: auto; position: sticky; bottom: 1em; }
+
+/* Awards: the newest card is the hero; earlier ones sit beside it. */
+.awards-show { flex: 1; justify-content: center; }
+.critic-podium { justify-content: center; }
+.award-cards { align-items: center; min-height: 22em; }
+.award-card { width: 14em; font-size: 1.1em; transition: transform .4s; }
+.award-card.latest { font-size: 1.45em; }
+.awards-show > .text-btn { position: absolute; right: 1.2em; top: 1.2em; }
+.awards-show { position: relative; }
+
+/* Podium: a stage floor under the blocks. */
+.podium-floor { width: min(40em, 90%); height: .6em; margin-top: -1em; border-radius: 0 0 1em 1em; background: var(--ink); box-shadow: 0 0 3em 1em rgba(255,207,34,.18); }
+
+/* Shop: the host already stands in the header. */
+.shop-tv > .big { margin-top: .4em; }
+
+/* TV lobby: big QR and code, dark pill selects, a hero Start. */
+body[data-view="screen"] .lobby { max-width: 76em; width: 100%; margin: 0 auto; grid-template-columns: minmax(16em, 26em) 1fr; align-content: center; }
+body[data-view="screen"] .qr { max-width: min(24em, 42vh); }
+body[data-view="screen"] .ticket .copy { font-size: 3.4em; }
+body[data-view="screen"] .ticket p { font-size: 1.2em; opacity: .85; }
+body[data-view="screen"] .settings select, .controller .settings select {
+  color: var(--cream); background-color: rgba(36,13,65,.85); border: 2px solid rgba(255,244,224,.45); border-radius: 99px; padding: .5em 2.2em .5em 1em;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff4e0' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+}
+.settings select option { color: var(--ink); background: #fff; }
+body[data-view="screen"] .guests > .big { align-self: center; font-size: 1.5em; padding-inline: 2.4em; }
+body[data-view="screen"] .guests > .big:not(:disabled) { animation: throb 1.6s ease-in-out infinite; }
+body[data-view="screen"] .guests > .sub { align-self: center; }
+/* Vera stands in a pink spotlight so her hair reads on the dark card; one centred column. */
+.critic-card { background: radial-gradient(18em 20em at 7em 75%, rgba(255,87,148,.55), transparent 70%), linear-gradient(160deg, #3b1670, #1d0840); }
+.critic-card .verdict { align-items: center; text-align: center; }
+
+/* Long words and names never push past the edge. */
+.choice span, .result strong, .hero-card strong, .critic-card strong, .question, .paper p, .bravoed, .award-card p, .winner-chip b { overflow-wrap: anywhere; min-width: 0; }
+.choice { min-width: 0; }
+.choices { min-width: 0; }
+.featured { max-width: 100%; min-width: 0; }
+.featured h1 { min-width: 0; overflow-wrap: anywhere; }
+.paper.locked { overflow: hidden; }
+
+/* The title card's hosts slide in without a sideways scrollbar. */
+.open-show { overflow-x: clip; }
+
+/* Full rooms: the podium and the rest of the board fit one TV screen. */
+.podium-show .winner-line { font-size: min(3.4em, 7vh); }
+.podium .step .avatar { width: min(6em, 10vh); height: min(6em, 10vh); }
+.podium .step.p1 .avatar { width: min(8em, 13vh); height: min(8em, 13vh); }
+.podium-show.crowd { gap: .6em; }
+.podium-show.crowd .podium .block { font-size: 2.2em; }
+.podium-show.crowd .board.rest { display: grid; grid-template-columns: 1fr 1fr; column-gap: 1.4em; max-width: 52em; padding: .3em .8em; }
+.podium-show.crowd .board.rest > div { padding: .25em .3em; }
+.podium-show.crowd .board.rest .avatar { width: 2em; height: 2em; }
+
+/* Phones: no chat toasts over the lobby or while answering. */
+body[data-view="phone"][data-phase="lobby"] #chatter,
+body[data-view="phone"][data-phase="write"] #chatter,
+body[data-view="phone"][data-phase="vote"] #chatter { display: none; }
