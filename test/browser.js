@@ -1,6 +1,6 @@
 // End-to-end playtest: one big screen and three phones play a full game over
 // the Wi-Fi relay. Uses an installed Chrome or Edge.
-// Usage: node test/browser.js [screenshot-folder]
+// Usage: node test/browser.js [screenshot-folder]   (PLAYERS=8, BASE=<deployed url> optional)
 import {chromium} from "playwright-core";
 import {mkdirSync} from "node:fs";
 import {createLanServer} from "../server.js";
@@ -8,9 +8,10 @@ import assert from "node:assert/strict";
 
 const shots = process.argv[2];
 if (shots) mkdirSync(shots, {recursive: true});
-const server = createLanServer();
-await new Promise(r => server.listen(0, "127.0.0.1", r));
-const base = `http://127.0.0.1:${server.address().port}/`;
+// Set BASE to test a deployed copy, e.g. BASE=https://example.com/yap-trap/
+const server = process.env.BASE ? null : createLanServer();
+if (server) await new Promise(r => server.listen(0, "127.0.0.1", r));
+const base = process.env.BASE || `http://127.0.0.1:${server.address().port}/`;
 
 let browser;
 for (const channel of ["msedge", "chrome"]) {
@@ -108,5 +109,5 @@ try {
   console.log(`Browser playtest passed: room ${code}, ${n} players, ${n} rounds, rejoin OK.`);
 } finally {
   await browser.close();
-  server.close();
+  server?.close();
 }
