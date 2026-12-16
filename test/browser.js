@@ -140,7 +140,9 @@ try {
         await tv.waitForTimeout(2600); await snap(tv, "09a-tv-reveal-start"); await snap(other(), "10a-phone-look-up");
       });
       // Small rooms always vote between at least four answers.
-      if (n + bots < 4) assert.ok(await tv.$(".result .house"), "house fakes fill a small room");
+      // (Fact or Fib adds the real fact to everyone's fakes, so it needs one fewer.)
+      const fact = await tv.$(".intro.fact");
+      if (n + bots < (fact ? 3 : 4)) assert.ok(await tv.$(".result .house"), "house fakes fill a small room");
       if (await tv.$(".critic-card")) await once("critic", async () => {
         await tv.waitForFunction(() => getComputedStyle(document.querySelector(".critic-card")).opacity > .9, null, {timeout: 40000});
         await tv.waitForTimeout(2600); await snap(tv, "09b-tv-critic");
