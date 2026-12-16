@@ -56,23 +56,3 @@ export function confetti() {
   document.body.append(layer);
   setTimeout(() => layer.remove(), 3800);
 }
-
-export function decorate() {
-  const shapes = [
-    "M7 5H37L28 23H48L10 60L18 34H3Z",
-    "M29 3Q32 26 55 30Q32 35 29 57Q23 35 3 30Q25 23 29 3Z",
-    "M1 35L12 20L27 38L40 18L58 33",
-    "M30 3L37 20L56 23L42 35L45 54L29 45L12 54L15 35L3 22L22 20Z",
-    "M12 4L44 8L34 23L7 18Z"
-  ];
-  const palette = ["#ffcf22","#fff9ee","#ff5794","#45e8ef","#b3f238"];
-  const objects = [
-    [0,13,27,6,0,-18],[1,24,16,3.4,1,12],[2,6,56,5,3,16],[1,17,69,2.2,1,6],
-    [3,10,84,5,2,-15],[4,20,91,3,3,49],[4,5,37,2.6,2,75],[4,27,8,2.1,0,-16],
-    [2,75,13,5,2,18],[3,88,30,5.4,0,12],[1,94,42,2.7,1,12],[4,84,48,3.3,4,28],
-    [0,89,68,6.8,3,23],[1,79,82,3.4,1,4],[4,95,86,3.8,2,-36],[4,72,93,2.7,0,68],
-    [1,65,7,1.8,1,-7],[1,5,73,1.7,0,-10],[4,80,65,2.8,2,-46],[4,20,50,3.1,4,28]
-  ];
-  document.getElementById("sprinkles").innerHTML = objects.map(([s,x,y,w,c,a], i) =>
-    `<svg viewBox="-5 -5 70 70" style="left:${x}%;top:${y}%;width:${w}vmax;--angle:${a}deg;animation-delay:-${i*.7}s"><path d="${shapes[s]}" fill="${s===2 ? "none" : palette[c]}" stroke="${s===2 ? palette[c] : "#2a0c55"}" stroke-width="${s===2 ? 9 : 4}" stroke-linejoin="round"/></svg>`).join("");
-}

@@ -35,7 +35,7 @@ try {
   await snap(tv, "01-title");
   await tv.click("[data-do=host]");
   await tv.waitForSelector(".lobby");
-  const code = (await tv.textContent(".code b")).trim();
+  const code = (await tv.textContent(".code")).trim();
   assert.match(code, /^[A-Z]{5}$/);
 
   const names = ["Mom", "Dad", "Zoe", "Grandpa", "Leo", "Auntie Bea", "Max", "Priya"].slice(0, Number(process.env.PLAYERS || 3));
@@ -63,7 +63,7 @@ try {
   await tv.waitForSelector(".play .question");
 
   for (let round = 1; round <= n; round++) {
-    await tv.waitForFunction(([r, n]) => document.querySelector(".eyebrow")?.textContent.includes(`Round ${r} of ${n}`), [round, n]);
+    await tv.waitForFunction(([r, n]) => document.querySelector(".eyebrow")?.textContent.startsWith(`${r} / ${n}`), [round, n]);
     await tv.waitForSelector("body[data-phase=write]");
     if (round === 1) { await tv.waitForTimeout(1200); await snap(tv, "05-tv-write"); }
     for (const [i, phone] of phones.entries()) {

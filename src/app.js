@@ -1,5 +1,5 @@
 import {home, join, room, header, instructions, practice, button, invite, esc} from "./views.js";
-import {icon, decorate, confetti} from "./art.js";
+import {icon, confetti} from "./art.js";
 import {phone, screen, save, get} from "./session.js";
 import {validCode, clean, MAX, LIMIT} from "./game.js";
 import {inviteURL} from "./net.js";
@@ -136,7 +136,7 @@ const events = {
       // Refresh everything around the answer box without touching the box itself.
       const temp = document.createElement("div");
       temp.innerHTML = room(next, code);
-      for (const part of [".eyebrow", ".sub", ".tools"]) {
+      for (const part of [".eyebrow", ".tools"]) {
         const old = main.querySelector(part), fresh = temp.querySelector(part);
         if (old && fresh) old.replaceWith(fresh); else if (fresh) main.querySelector("section").append(fresh); else old?.remove();
       }
@@ -242,7 +242,6 @@ window.addEventListener("beforeunload", e => {
 window.addEventListener("pagehide", () => { connection?.stop(); });
 window.addEventListener("pageshow", e => { if (e.persisted) location.reload(); });
 
-decorate();
 const initial = location.hash.slice(1).toUpperCase();
 if (validCode(initial)) {
   code = initial;
