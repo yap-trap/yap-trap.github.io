@@ -20,6 +20,8 @@ for (const channel of ["msedge", "chrome"]) {
 if (!browser) throw new Error("Install Chrome or Edge to run the browser test.");
 
 const errors = [];
+let quizShot = false, revealShot = false;
+const attackShots = new Set();
 async function open(viewport, mobile) {
   const context = await browser.newContext({viewport, isMobile: mobile, hasTouch: mobile, deviceScaleFactor: mobile ? 2 : 1});
   const page = await context.newPage();
@@ -121,7 +123,7 @@ try {
   // Bots for the action games: hold arrows to hop, hop forward on the road,
   // and hammer the boss while respecting its shush.
   async function playArcade(kind) {
-    const until = Date.now() + (kind === "boss" ? 45000 : 11000);
+    const until = Date.now() + (kind === "boss" ? 100000 : 11000);
     let k = 0;
     while (Date.now() < until && await phase() === "play") {
       k++;
@@ -137,7 +139,32 @@ try {
           const mode = await phone.evaluate(() => document.querySelector(".fight")?.dataset.mode);
           const boost = await phone.$("[data-boost]:visible");
           if (boost) { await boost.click({timeout: 800}).catch(() => {}); continue; }
-          if (mode === "shush" || mode === "ko") continue;
+          // Memory blast: everyone guesses a different choice, so somebody is right.
+          const choices = await phone.$$(".recall:not(.locked):not([hidden]) [data-answer]");
+          if (choices.length) {
+            if (!quizShot) { quizShot = true; await snap(phone, "43-phone-recall"); await snap(tv, "44-tv-recall"); }
+            await choices[i % choices.length].click({timeout: 800}).catch(() => {});
+            continue;
+          }
+          if (mode === "quiz") {
+            if (!revealShot && await tv.$(".recall .strike")) { revealShot = true; await snap(tv, "45-tv-recall-reveal"); }
+            continue;
+          }
+          const said = await phone.evaluate(() => document.querySelector(".fight .alert")?.textContent || "");
+          for (const [word, name] of [["Car coming", "46-tv-traffic"], ["Ground pound", "47-tv-quake"], ["Echo bomb", "47-tv-bomb"], ["DAZED", "47-tv-dazed"]])
+            if (said.includes(word) && !attackShots.has(name)) { attackShots.add(name); await snap(tv, name); }
+          if (mode === "shush" || mode === "ko" || mode === "intro" || mode === "won") continue;
+          if (mode === "clash") {
+            if (!attackShots.has("48")) { attackShots.add("48"); await snap(phone, "48-phone-clash"); await snap(tv, "49-tv-clash"); }
+            for (let t = 0; t < 4; t++) await phone.click(".clash", {force: true, timeout: 800}).catch(() => {});
+            continue;
+          }
+          if (mode === "bomb") {
+            const soak = await phone.evaluate(() => [...document.querySelectorAll(".pad button")].findIndex(b => b.classList.contains("soak")));
+            if (soak >= 0) await phone.click(`.pad button[data-side="${soak}"]`, {force: true, timeout: 800}).catch(() => {});
+            continue;
+          }
+          if (mode === "quake") { await phone.click(`.pad button[data-side="${(k + i) % 2}"]`, {force: true, timeout: 800}).catch(() => {}); continue; }
           const danger = await phone.evaluate(() => [...document.querySelectorAll(".pad button")].findIndex(b => b.classList.contains("danger")));
           const side = danger === 0 ? 1 : danger === 1 ? 0 : (k + i) % 2;
           for (let t = 0; t < 3; t++) await phone.click(`.pad button[data-side="${side}"]`, {force: true, timeout: 800}).catch(() => {});

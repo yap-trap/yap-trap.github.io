@@ -81,26 +81,35 @@ export function mascot(mood = "happy") {
 
 // The Big Shush, a grumpy storm cloud who can't stand noise.
 const puffs = [[120,96,66],[62,108,44],[178,108,44],[82,62,40],[158,62,40],[120,46,42],[38,132,28],[202,132,28],[120,132,46]];
-export function boss(face = "grin") {
+// Each phase of the fight darkens the cloud and changes its eyes.
+const bossTones = [
+  {body: "#5a4c8a", light: "#6d5fa0", eye: "#ffcf22"},
+  {body: "#36396f", light: "#4b5096", eye: "#45e8ef"},
+  {body: "#6e2457", light: "#8f3570", eye: "#ff5d5d"}
+];
+export function boss(face = "grin", level = 1) {
+  const tone = bossTones[Math.max(0, Math.min(2, level - 1))];
   const body = puffs.map(([x,y,r]) => `<circle cx="${x}" cy="${y}" r="${r}"/>`).join("");
   const eyes = {
-    grin: '<circle cx="96" cy="98" r="15" fill="#ffcf22"/><circle cx="144" cy="98" r="15" fill="#ffcf22"/><circle cx="99" cy="101" r="7" fill="#240d41"/><circle cx="141" cy="101" r="7" fill="#240d41"/>',
-    roar: '<circle cx="96" cy="94" r="18" fill="#ffcf22"/><circle cx="144" cy="94" r="18" fill="#ffcf22"/><circle cx="96" cy="96" r="5" fill="#240d41"/><circle cx="144" cy="96" r="5" fill="#240d41"/>',
+    grin: `<circle cx="96" cy="98" r="15" fill="${tone.eye}"/><circle cx="144" cy="98" r="15" fill="${tone.eye}"/><circle cx="99" cy="101" r="7" fill="#240d41"/><circle cx="141" cy="101" r="7" fill="#240d41"/>`,
+    roar: `<circle cx="96" cy="94" r="18" fill="${tone.eye}"/><circle cx="144" cy="94" r="18" fill="${tone.eye}"/><circle cx="96" cy="96" r="5" fill="#240d41"/><circle cx="144" cy="96" r="5" fill="#240d41"/>`,
+    daze: '<path d="M96 98m-3 0a3 3 0 1 1 6 0 7 7 0 1 1-14 0 11 11 0 1 1 22 0 14 14 0 1 1-28 0M144 98m-3 0a3 3 0 1 1 6 0 7 7 0 1 1-14 0 11 11 0 1 1 22 0 14 14 0 1 1-28 0" fill="none" stroke-width="5"/>',
     shush: '<path d="M84 98q12-10 24 0M132 98q12-10 24 0" fill="none" stroke-width="7"/>',
     hurt: '<path d="M84 90l22 10-22 10M156 90l-22 10 22 10" fill="none" stroke-width="7"/>',
     out: '<path d="M86 88l20 20m0-20-20 20M134 88l20 20m0-20-20 20" fill="none" stroke-width="7"/>'
   }[face];
-  const brows = face === "out" || face === "shush" ? "" : '<path d="M76 72l34 14M164 72l-34 14" fill="none" stroke-width="9"/>';
+  const brows = face === "out" || face === "shush" || face === "daze" ? "" : '<path d="M76 72l34 14M164 72l-34 14" fill="none" stroke-width="9"/>';
   const mouth = {
     grin: '<path d="M90 128q30 22 60 0z" fill="#240d41"/><path d="M98 131l6 7 6-6 6 7 6-7 6 6 6-7 6 6" fill="#fff" stroke-width="2"/>',
     roar: '<ellipse cx="120" cy="138" rx="24" ry="18" fill="#240d41"/><ellipse cx="120" cy="147" rx="13" ry="7" fill="#ff5794" stroke="none"/>',
     shush: '<circle cx="120" cy="136" r="8" fill="#240d41"/><rect x="113" y="112" width="14" height="44" rx="7" fill="#6d5fa0"/>',
     hurt: '<path d="M96 140q8-10 16 0t16 0 16 0" fill="none" stroke-width="6"/>',
+    daze: '<path d="M92 138q7-8 14 0t14 0 14 0 14 0" fill="none" stroke-width="6"/><path d="M140 142q4 14 10 4" fill="#7df1f5" stroke-width="3"/>',
     out: '<path d="M98 134q22 10 44 0" fill="none" stroke-width="6"/><path d="M114 137q6 16 12 0" fill="#ff5794"/>'
   }[face];
   return `<svg class="boss" aria-hidden="true" viewBox="0 0 240 190" stroke-linejoin="round" stroke-linecap="round">
-    <g fill="${INK}" stroke="${INK}" stroke-width="12">${body}</g><g fill="#5a4c8a">${body}</g>
-    <g fill="#6d5fa0"><circle cx="100" cy="52" r="26"/><circle cx="66" cy="96" r="22"/></g>
+    <g fill="${INK}" stroke="${INK}" stroke-width="12">${body}</g><g fill="${tone.body}">${body}</g>
+    <g fill="${tone.light}"><circle cx="100" cy="52" r="26"/><circle cx="66" cy="96" r="22"/></g>
     <g stroke="${INK}" stroke-width="4">${eyes}${brows}${mouth}</g></svg>`;
 }
 export const fist = `<svg aria-hidden="true" viewBox="0 0 100 90" stroke="${INK}" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">

@@ -53,18 +53,39 @@ function connectLan(code, host, events) {
   return () => { stopped = true; socket.close(); };
 }
 
+// Extra public STUN servers help phones on mobile data find a direct route;
+// the PeerJS relay (TURN) servers are the fallback when no direct route exists.
+const ice = {iceServers: [
+  {urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"]},
+  {urls: "stun:stun.cloudflare.com:3478"},
+  {urls: ["turn:eu-0.turn.peerjs.com:3478", "turn:us-0.turn.peerjs.com:3478"], username: "peerjs", credential: "peerjsp"}
+]};
+
 function connectCloud(code, host, events) {
   const room = "yap-trap-v1-" + code;
-  const peer = new Peer(host ? room : undefined, {secure:true, debug:0});
+  const peer = new Peer(host ? room : undefined, {secure:true, debug:0, config:ice, pingInterval:4000});
   let stopped = false, retry, online = false;
   function bind(conn) {
     if (!conn) return events.fail("network");
     const link = channel(data => {
       if (conn.open) conn.send(JSON.stringify(data));
     }, () => conn.close());
-    conn.on("open", () => { if (!stopped) { online = true; events.link(link); } });
+    conn.on("open", () => {
+      if (stopped) return;
+      online = true;
+      events.link(link);
+      // Notice a dead connection in seconds rather than waiting for a timeout.
+      const pc = conn.peerConnection;
+      let lost;
+      if (pc) pc.addEventListener("iceconnectionstatechange", () => {
+        clearTimeout(lost);
+        if (pc.iceConnectionState === "failed" || pc.iceConnectionState === "closed") link.close();
+        if (pc.iceConnectionState === "disconnected") lost = setTimeout(() => link.close(), 3500);
+      });
+    });
     conn.on("data", payload => {
-      if (typeof payload !== "string" || payload.length > 32000) return link.close();
+      // Only the screen limits message size: phones never send big messages.
+      if (typeof payload !== "string" || (host && payload.length > 32000)) return link.close();
       try { link.receive(JSON.parse(payload)); } catch { link.close(); }
     });
     conn.on("close", () => link.close());
@@ -80,15 +101,19 @@ function connectCloud(code, host, events) {
     if (stopped || (online && err.type !== "unavailable-id")) return;
     events.fail(err.type === "peer-unavailable" ? "missing" : err.type);
   });
+  // Losing the room service doesn't drop phones that are already connected,
+  // but new phones can't join until the screen is back, so keep trying.
   peer.on("disconnected", () => {
     if (stopped || !online || peer.destroyed) return;
     if (host) events.interrupted();
-    clearTimeout(retry);
-    retry = setTimeout(() => {
-      if (!stopped && !peer.destroyed && peer.disconnected) peer.reconnect();
-    }, 2500);
+    clearInterval(retry);
+    retry = setInterval(() => {
+      if (stopped || peer.destroyed) return clearInterval(retry);
+      if (!peer.disconnected) { clearInterval(retry); if (host) events.ready(); return; }
+      try { peer.reconnect(); } catch { /* Try again shortly. */ }
+    }, 2000);
   });
-  return () => { stopped = true; clearTimeout(retry); peer.destroy(); };
+  return () => { stopped = true; clearInterval(retry); peer.destroy(); };
 }
 
 export function connect(code, host, events) {

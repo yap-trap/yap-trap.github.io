@@ -15,13 +15,13 @@ Each game is one **run**: Yap Trap bluffing rounds mixed with action games in a 
 | **Yap Trap** | The bluffing game below. Everyone gets one turn in the hot seat across the run. |
 | **Sky Hop** | Hold left or right to bounce up through the clouds. Springs launch you, grey clouds crumble, aqua clouds drift. Highest climber wins. |
 | **Road Rush** | Tap to hop forward, swipe to sidestep. Dodge traffic and ride the logs. Farthest wins. |
-| **Big Shush** | Team boss fight. Tap the left or right pad to hit from that side, move away from the side it's about to slam, and freeze when it shushes. Every third of its health, everyone picks an upgrade. |
+| **Big Shush** | The finale, always last. A team boss fight in three phases (Grumble, Static Storm, Meltdown). Dodge its tells: move away from a slam or a car, tap to jump a ground pound, freeze when it shushes, and pile half the team under an echo bomb. A clean team dodge leaves it dazed for triple damage, and a team combo builds while nobody gets hit. Between phases a memory blast asks about earlier in the run; right answers strike back and earn an upgrade. At zero health everyone mashes to win a beam clash. Awards: Heavy Hitter, Untouchable, Big Brain. |
 
-The TV shows every player's game at once, and phones show the others as ghosts. Action games pay 1200 points for first down to 300 for last; beating the boss pays everyone, plus a share for damage dealt.
+The TV shows every player's game at once, and phones show the others as ghosts. Action games pay 1200 points for first down to 300 for last; beating the boss pays everyone, plus a share for damage dealt, 250 per memory blast answered right, and 200 per award.
 
 **Coins and the shop.** After every stage, players earn coins (more for placing higher, with a boost for last place) and shop for the next stage: Double Down, Peek (cross out a fake), Ham It Up, Springs, Jetpack, Parachute, Helmet, Slow-Mo, Big Leap, Power Glove, Extra Heart and Bounce Back. Items last one stage.
 
-**Runs:** *Short* is 2 Yap Trap stages and 2 random action games. *Full* is 3 of each.
+**Runs:** every run plays Sky Hop and Road Rush once each in a random order between Yap Trap stages, and ends with the Big Shush. *Short* has 2 Yap Trap stages, *Full* has 3.
 
 ## How a Yap Trap round works
 

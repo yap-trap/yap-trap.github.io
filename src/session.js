@@ -98,9 +98,10 @@ export function screen(events) {
     });
   }
   open();
+  // Phones ping every two seconds; a quiet phone has lost its connection.
   const timer = setInterval(() => {
-    for (const link of links) if (Date.now() - link.last > 35000) link.close();
-  }, 5000);
+    for (const link of links) if (Date.now() - link.last > 12000) link.close();
+  }, 2000);
   // The game clock, plus a 10-per-second live feed while an action game runs.
   const clock = setInterval(() => {
     if (game.tick()) update();
@@ -121,6 +122,14 @@ export function phone(events, code, name, avatar) {
   const cached = get("player");
   const key = (cached?.code === code && cached.key) || secret();
   let closed = false, joined = false, link, stop, limit, heartbeat, retry, last, tries = 0;
+  // Coming back to the tab or the network reconnects straight away.
+  const rush = () => {
+    if (closed || document.hidden) return;
+    if (retry) { clearTimeout(retry); retry = null; tries = Math.max(0, tries - 1); dial(); }
+    else if (link && Date.now() - last > 4000) disconnect();
+  };
+  document.addEventListener("visibilitychange", rush);
+  addEventListener("online", rush);
   function teardown() {
     clearTimeout(limit);
     clearInterval(heartbeat);
@@ -132,17 +141,19 @@ export function phone(events, code, name, avatar) {
   function disconnect(reason) {
     if (closed || retry) return;
     teardown();
-    if (!joined || tries >= 6) {
+    // Before joining, give up after a few tries so a wrong code fails quickly.
+    // After joining, keep trying for as long as the player stays on the page.
+    if (!joined && tries >= 2) {
       events.failed(reason === "missing" ? "No room with that code. Check the big screen." :
         "Can’t reach the screen. Check the code and try the same Wi-Fi.");
       return;
     }
-    events.status("Reconnecting to the screen…");
-    retry = setTimeout(dial, Math.min(1000 * ++tries, 4500));
+    if (joined) events.status("Reconnecting to the screen…");
+    retry = setTimeout(dial, [300, 1000, 2000, 3000][Math.min(tries++, 3)]);
   }
   function dial() {
     retry = null;
-    limit = setTimeout(disconnect, 16000);
+    limit = setTimeout(disconnect, joined ? 9000 : 15000);
     stop = connect(code, false, {
       fail:disconnect,
       link(connection) {
@@ -172,9 +183,9 @@ export function phone(events, code, name, avatar) {
           }
         };
         heartbeat = setInterval(() => {
-          if (Date.now() - last > 18000) disconnect();
+          if (Date.now() - last > 7000) disconnect();
           else link?.send({type:"ping"});
-        }, 5000);
+        }, 2000);
         link.send({type:"hello", key, name, avatar});
       }
     });
@@ -187,6 +198,10 @@ export function phone(events, code, name, avatar) {
     },
     live(d) { link?.send({type:"live", d}); },
     leave() { link?.send({type:"leave"}); },
-    stop() { closed = true; teardown(); }
+    stop() {
+      closed = true; teardown();
+      document.removeEventListener("visibilitychange", rush);
+      removeEventListener("online", rush);
+    }
   };
 }

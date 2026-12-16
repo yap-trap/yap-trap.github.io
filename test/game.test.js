@@ -152,9 +152,11 @@ test("runs mix stages without two Yap Trap stages in a row", () => {
     act(g, 0, "run", run);
     for (let i = 0; i < 40; i++) {
       const plan = g.makePlan();
-      assert.equal(plan.length, run === "short" ? 4 : 6);
+      assert.equal(plan.length, run === "short" ? 5 : 6);
       assert.ok(!plan.some((k, j) => k === "yap" && plan[j + 1] === "yap"));
-      assert.equal(new Set(plan.filter(k => k !== "yap")).size, plan.length / 2);
+      // Every action game exactly once, the boss always last.
+      assert.deepEqual(plan.filter(k => k !== "yap").slice(0, -1).sort(), ["hop", "road"]);
+      assert.equal(plan.at(-1), "boss");
     }
   }
 });
@@ -270,37 +272,115 @@ test("prompt decks don't repeat until exhausted", () => {
   }
 });
 
-test("boss: hits, slams, shushes, upgrades and victory", () => {
-  let now = 0;
-  const fixed = () => 0.1; // always a slam on the left at level 1
-  const boss = new Boss([{id: 1, items: []}, {id: 2, items: ["glove", "heart"]}], now, fixed);
-  assert.equal(boss.max, HP_PER_PLAYER * 2);
-  boss.input(1, {h: 3, l: 0}, now);
-  boss.input(2, {h: 2, l: 1}, now);
-  assert.equal(boss.view(now).players[0].dmg, 3);
-  assert.equal(boss.view(now).players[1].dmg, 3);
-  now = 3000; boss.step(now);            // wind up
-  assert.equal(boss.view(now).attack.kind, "shush");
-  now = 5000; boss.step(now);            // shush starts
-  now = 5500; boss.input(1, {h: 1}, now); // tapping during a shush hurts
-  assert.equal(boss.view(now).players[0].hearts, 2);
-  boss.input(2, {h: 0, l: 1}, now);      // staying still is safe
-  assert.equal(boss.view(now).players[1].hearts, 4);
-  // Knock it to two thirds: everyone picks an upgrade.
-  boss.input(2, {h: 4}, 9000);
-  while (boss.state === "fight") boss.input(2, {h: 4}, 9000);
-  assert.equal(boss.state, "break");
-  boss.input(1, {u: "rally"}, 9100);
-  boss.input(2, {u: "heart"}, 9100);
-  boss.step(9200);
+// Runs the boss forward in 100 ms ticks, like the screen's clock.
+function run(boss, from, to) { for (let t = from; t <= to; t += 100) boss.step(t); return to; }
+const attackNow = (boss, now, kind, side) => { boss.attack = null; boss.next = 0; boss.dazed = 0; boss.pickAttack = () => kind; boss.random = () => side ? .9 : .1; boss.step(now); };
+
+test("boss: intro, tells, daze and combo", () => {
+  const boss = new Boss([{id: 1, items: []}, {id: 2, items: ["glove", "heart"]}], 0, () => .1);
+  assert.equal(boss.max, Math.round(HP_PER_PLAYER * 2 * 1.1));
+  assert.equal(boss.state, "intro");
+  boss.input(1, {h: 4}, 100);
+  assert.equal(boss.hp, boss.max, "no damage during the intro");
+  run(boss, 0, 3000);
+  assert.equal(boss.state, "fight");
+  boss.input(1, {h: 2, l: 0}, 3100);
+  boss.input(2, {h: 2, l: 0}, 3100);
+  assert.ok(boss.view(3100).players[1].dmg > boss.view(3100).players[0].dmg, "the glove hits harder");
+  // A slam on the left: player 2 moves right, player 1 stays and gets hit.
+  attackNow(boss, 4000, "slam", 0);
+  boss.input(2, {l: 1}, 4500);
+  run(boss, 4000, 6000);
+  assert.equal(boss.view(6000).players[0].hearts, 2);
+  assert.equal(boss.view(6000).players[1].hearts, 4);
+  assert.equal(boss.combo, 0, "getting hit breaks the combo");
+  assert.equal(boss.dazed, 0, "no daze when someone was hit");
+  // A clean dodge dazes the boss, and hits do triple damage.
+  attackNow(boss, 7000, "slam", 0);
+  boss.input(1, {l: 1}, 7100);
+  run(boss, 7000, 9500);
+  assert.ok(boss.view(9500).dazed > 0, "dazed after a clean dodge");
+  const before = boss.hp;
+  boss.input(1, {h: 1}, 9500);
+  assert.ok(before - boss.hp >= 3, "a dazed hit is a crit");
+  assert.equal(boss.combo, 1);
+});
+
+test("boss: shush, quake, traffic and the echo bomb", () => {
+  const boss = new Boss([{id: 1, items: []}, {id: 2, items: []}, {id: 3, items: []}], 0, () => .1);
+  run(boss, 0, 3000);
+  const hearts = () => boss.view(0).players.map(p => p.hearts);
+  attackNow(boss, 4000, "shush", 0);
+  run(boss, 4000, 5700);
+  boss.input(1, {h: 1}, 6200);                      // tapping during a shush hurts
+  assert.deepEqual(hearts(), [2, 3, 3]);
+  run(boss, 5800, 8000);
+  // Quake: only players in the air (tapping) dodge it.
+  attackNow(boss, 9000, "quake", 0);
+  boss.input(2, {h: 1}, 10500);
+  run(boss, 9000, 11000);
+  assert.deepEqual(hearts(), [1, 3, 2]);
+  // Traffic on the right side hits whoever is standing there.
+  boss.players.get(2).lane = 1;
+  attackNow(boss, 13000, "traffic", 1);
+  run(boss, 13000, 15000);
+  assert.deepEqual(hearts(), [1, 2, 2]);
+  // Echo bomb on the left: needs two of the three underneath.
+  for (const p of boss.players.values()) p.lane = 1;
+  attackNow(boss, 17000, "bomb", 0);
+  assert.deepEqual([boss.view(17000).attack.need, boss.view(17000).attack.under], [2, 0]);
+  run(boss, 17000, 20000);
+  assert.deepEqual(hearts(), [0, 1, 1], "nobody soaked it: everyone is hit");
+  for (const p of boss.players.values()) { p.lane = 0; p.ko = 0; p.hearts = 3; p.safe = 0; }
+  attackNow(boss, 22000, "bomb", 0);
+  run(boss, 22000, 25000);
+  assert.deepEqual(hearts(), [3, 3, 3], "soaked together: nobody is hit");
+});
+
+test("boss: memory blasts between phases and the beam clash", () => {
+  let roll = .5;
+  const quiz = [{text: "Q1", choices: ["a", "b", "c"], answer: 1}, {text: "Q2", choices: ["a", "b"], answer: 0}];
+  const boss = new Boss([{id: 1, items: []}, {id: 2, items: []}], 0, () => roll, quiz);
+  run(boss, 0, 3000);
+  while (boss.state === "fight") boss.input(1, {h: 4}, 3100);
+  assert.equal(boss.state, "quiz");
+  assert.equal(boss.view(3100).question.answer, undefined, "the answer stays hidden");
+  boss.input(1, {a: 1}, 3200);                       // right
+  boss.input(2, {a: 2}, 3200);                       // wrong
+  const before = boss.hp;
+  boss.step(3300);
+  assert.equal(boss.state, "boost");
+  assert.ok(boss.hp < before, "a right answer strikes back");
+  assert.ok(boss.hp > boss.max / 3, "but never skips the next phase");
+  assert.equal(boss.view(3300).question.answer, 1);
+  assert.equal(boss.view(3300).players[1].hearts, 2, "a wrong answer hurts");
+  boss.input(2, {u: "power"}, 3400);                 // only right answers get an upgrade
+  assert.equal(boss.players.get(2).pick, null);
+  boss.input(1, {u: "rally"}, 3400);
+  run(boss, 3400, 6000);
   assert.equal(boss.state, "fight");
   assert.equal(boss.level, 2);
-  assert.equal(boss.view(9200).players[1].hearts, 5);
-  for (let i = 0; i < 500 && boss.state !== "won"; i++) {
-    boss.input(1, {h: 4}, 9300);
-    if (boss.state === "break") { boss.input(1, {u: "power"}, 9300); boss.input(2, {u: "power"}, 9300); boss.step(9300); }
-  }
+  assert.equal(boss.view(6000).banner.text, "Static Storm");
+  // On to phase 3, then down to zero: the beam clash.
+  while (boss.state === "fight") boss.input(1, {h: 4}, 6100);
+  boss.input(1, {a: 0}, 6200); boss.input(2, {a: 0}, 6200);
+  boss.step(6300);
+  boss.input(1, {u: "power"}, 6400); boss.input(2, {u: "heart"}, 6400);
+  run(boss, 6400, 9500);
+  assert.equal(boss.level, 3);
+  while (boss.state === "fight") boss.input(1, {h: 4}, 9600);
+  assert.equal(boss.state, "clash");
+  // Nobody pushes: the boss wins the clash, hurts everyone and recovers.
+  run(boss, 9600, 20000);
+  assert.equal(boss.state, "fight");
+  assert.ok(boss.hp > 0);
+  while (boss.state === "fight") boss.input(2, {h: 4}, 20100);
+  assert.equal(boss.state, "clash");
+  for (let t = 20200; boss.state === "clash"; t += 100) { boss.input(1, {h: 4}, t); boss.input(2, {h: 4}, t); boss.step(t); }
   assert.equal(boss.state, "won");
+  const awards = boss.view(30000).awards;
+  assert.equal(awards.brain, 1, "the only right answers");
+  assert.ok([1, 2].includes(awards.hitter));
 });
 
 test("boss: a knocked-out player gets back up", () => {

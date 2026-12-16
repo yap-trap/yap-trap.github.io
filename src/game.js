@@ -1,9 +1,9 @@
 import {choosePrompt, decks} from "./prompts.js";
-import {stages, arcade, runs, items, shelf, START_COINS, INTRO, coinsFor, placePoints} from "./stages.js";
+import {stages, arcade, runs, items, shelf, START_COINS, INTRO, FINALE, coinsFor, placePoints} from "./stages.js";
 import {Boss} from "./boss.js";
 
 export const MIN = 3, MAX = 8, LIMIT = 60;
-export const points = {guess: 500, trick: 300, laugh: 200, recognized: 100};
+export const points = {guess: 500, trick: 300, laugh: 200, recognized: 100, recall: 250, award: 200};
 // Seconds to write, vote and shop. "off" lets the captain move things along by hand.
 export const timers = {
   relaxed: {label: "Relaxed", write: 100, vote: 50, shop: 45},
@@ -21,7 +21,7 @@ const fresh = () => ({score: 0, gain: 0, stageGain: 0, earned: 0, coins: START_C
   laughs: 0, fooled: 0, caught: 0, late: false});
 
 function shuffle(list) {
-  for (let i = list.length - 1; i; i--) {
+  for (let i = list.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [list[i], list[j]] = [list[j], list[i]];
   }
@@ -83,13 +83,43 @@ export class Game {
     this.players = this.players.filter(p => p.id !== id);
   }
 
-  // A run mixes Yap Trap stages and action games, never two Yap Trap stages in a row.
+  // A run mixes Yap Trap stages and action games, never two Yap Trap stages
+  // in a row, and always ends with the boss.
   makePlan() {
     const {yap, arcade: count} = runs[this.run];
     const games = shuffle([...arcade]).slice(0, count);
     let list;
     do list = shuffle([...Array(yap).fill("yap"), ...games]);
     while (list.some((k, i) => k === "yap" && list[i + 1] === "yap"));
+    return [...list, FINALE];
+  }
+
+  // Memory blasts for the finale, built from what happened earlier in the run.
+  recall() {
+    const name = id => this.player(id)?.name;
+    const names = id => {
+      const others = shuffle(this.players.filter(p => p.id !== id).map(p => p.name)).slice(0, 3);
+      const choices = shuffle([name(id), ...others]);
+      return {choices, answer: choices.indexOf(name(id))};
+    };
+    const realOnes = [], writers = [], games = [];
+    for (const r of this.history.rounds) {
+      const real = r.answers.find(a => a.real), fakes = r.answers.filter(a => !a.real);
+      if (real && fakes.length && name(r.star)) {
+        const choices = shuffle([real.text, ...shuffle(fakes).slice(0, 3).map(a => a.text)]);
+        realOnes.push({text: `What did ${name(r.star)} really say?`, prompt: r.prompt, choices, answer: choices.indexOf(real.text)});
+      }
+      const best = [...fakes].sort((a, b) => b.voters.length - a.voters.length)[0];
+      if (best && name(best.by) && this.players.length > 1) writers.push({text: "Who wrote this fake?", prompt: `“${best.text}”`, ...names(best.by)});
+    }
+    for (const [kind, best] of Object.entries(this.history.games)) {
+      const top = Object.entries(best).sort((a, b) => b[1] - a[1])[0];
+      if (top && top[1] > 0 && name(+top[0])) games.push({text: kind === "hop" ? "Who climbed highest in Sky Hop?" : "Who went farthest in Road Rush?", ...names(+top[0])});
+    }
+    // Mix the kinds of question so the two blasts feel different.
+    const pools = shuffle([shuffle(realOnes), shuffle(writers), shuffle(games)]).filter(p => p.length);
+    const list = [];
+    for (let i = 0; list.length < 2 && i < 6; i++) { const q = pools[i % pools.length]?.shift(); if (q) list.push(q); }
     return list;
   }
 
@@ -101,6 +131,7 @@ export class Game {
     const yaps = this.plan.filter(s => s.kind === "yap");
     if (yaps.length) shuffle(this.players.map(p => p.id)).forEach((id, i) => yaps[i % yaps.length].order.push(id));
     for (const p of this.players) Object.assign(p, fresh());
+    this.history = {rounds: [], games: {}};
     this.stage = -1;
     this.nextStage();
   }
@@ -135,7 +166,9 @@ export class Game {
     this.seed = Math.floor(Math.random() * 2 ** 31);
     this.best = {};
     this.live = {};
-    this.boss = this.kind === "boss" ? new Boss(this.active, this.clock()) : null;
+    this.boss = this.kind === "boss" ? new Boss(this.active, this.clock(), Math.random, this.recall()) : null;
+    this.bossState = this.boss?.state;
+    this.lastTick = this.clock();
     this.ending = false;
     this.setDeadline();
   }
@@ -236,6 +269,8 @@ export class Game {
       p.score += p.gain;
       p.stageGain += p.gain;
     }
+    this.history?.rounds.push({prompt: this.prompt, star: this.star,
+      answers: this.answers.map(({by, text, real, voters}) => ({by, text, real, voters: [...voters]}))});
   }
 
   next() {
@@ -269,11 +304,14 @@ export class Game {
       const won = view.state === "won";
       this.result = won ? "won" : "lost";
       for (const p of list) {
-        const dmg = view.players.find(q => q.id === p.id)?.dmg || 0;
-        p.gain = (won ? 500 : 150) + Math.round(900 * dmg / top / 50) * 50;
+        const mine = view.players.find(q => q.id === p.id);
+        const dmg = mine?.dmg || 0;
+        const awards = Object.values(view.awards || {}).filter(id => id === p.id).length;
+        p.gain = (won ? 500 : 150) + Math.round(900 * dmg / top / 50) * 50 + (mine?.recall || 0) * points.recall + awards * points.award;
         p.stat = dmg;
       }
     } else {
+      if (this.history) this.history.games[this.kind] = {...this.best};
       for (const p of list) {
         p.stat = this.best[p.id] || 0;
         const rank = list.filter(q => (this.best[q.id] || 0) > p.stat).length;
@@ -340,11 +378,18 @@ export class Game {
   // anything phones show changed.
   tick() {
     const now = this.clock();
+    let changed = false;
     if (this.phase === "play" && this.boss) {
+      // The clock stops while everyone answers a memory blast.
+      if (this.boss.paused && this.boss.state !== "won") this.deadline += now - this.lastTick;
+      this.lastTick = now;
       this.boss.step(now, id => this.player(id)?.online);
-      if (this.boss.state === "won" && !this.ending) { this.ending = true; this.deadline = Math.min(this.deadline, now + 3000); }
+      // After the knockout, leave time for the awards before the final scores.
+      if (this.boss.state === "won" && !this.ending) { this.ending = true; this.deadline = this.boss.until; }
+      // Phones resync their clocks whenever the fight pauses or resumes.
+      if (this.boss.state !== this.bossState) { this.bossState = this.boss.state; changed = true; }
     }
-    if (!this.deadline || now < this.deadline) return false;
+    if (!this.deadline || now < this.deadline) return changed;
     if (this.phase === "intro") { this.begin(); return true; }
     if (this.phase === "play") { this.endPlay(); return true; }
     if (this.phase === "shop") { this.nextStage(); return true; }

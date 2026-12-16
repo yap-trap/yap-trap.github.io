@@ -4,12 +4,14 @@ export const stages = {
   yap:  {name: "Yap Trap",  how: "Fake an answer. Find the real one."},
   hop:  {name: "Sky Hop",   how: "Hold left or right to steer. Climb the highest!", time: 40},
   road: {name: "Road Rush", how: "Tap to hop forward. Swipe to sidestep. Go the farthest!", time: 40},
-  boss: {name: "Big Shush", how: "Tap a side to hit from there. Dodge the slams. Freeze when it shushes!", time: 75}
+  boss: {name: "Big Shush", how: "The final boss! Dodge its attacks, then hit it while it’s dazed.", time: 95}
 };
-export const arcade = ["hop", "road", "boss"];
+export const arcade = ["hop", "road"];
+export const FINALE = "boss";
 export const runs = {
+  // Every run plays each action game once; runs differ in Yap Trap rounds.
   short: {label: "Short run", yap: 2, arcade: 2},
-  full: {label: "Full run", yap: 3, arcade: 3}
+  full: {label: "Full run", yap: 3, arcade: 2}
 };
 export const START_COINS = 3;
 export const INTRO = 6;

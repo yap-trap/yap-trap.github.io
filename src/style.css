@@ -529,7 +529,7 @@ body[data-phase="play"][data-view="phone"] header .code { visibility: hidden; }
   font-family: var(--display); font-size: 1.6em; touch-action: none; box-shadow: 0 .25em 0 var(--ink);
 }
 .pad button .avatar { width: 2.6em; height: 2.6em; opacity: 0; transition: opacity .1s; }
-.pad button.here { background: var(--pink); }
+.pad button.here { background: #6c3fd1; border-color: var(--yellow); }
 .pad button.here .avatar { opacity: 1; }
 .pad button.danger { background: #ff4d5e; animation: alarm .3s steps(2) infinite; }
 .pad button.pow { animation: pow .12s ease-out; }
@@ -598,3 +598,79 @@ body[data-phase="play"][data-view="phone"] header .code { visibility: hidden; }
 .shop-tv.many .shop-head h1 { font-size: 2.6em; }
 .shop-tv.many .standings { display: grid; grid-template-columns: 1fr 1fr; column-gap: 1.4em; width: min(100%, 62em); max-width: none; }
 .shop-tv.many .standings > div:nth-last-child(2):nth-child(odd) { border: 0; }
+
+/* Big Shush memory blasts */
+.arena.boss { position: relative; }
+.recall[hidden] { display: none !important; }
+.arena.boss .recall { position: absolute; left: 50%; top: 52%; translate: -50% -50%; width: min(80%, 46em); display: flex; flex-direction: column; align-items: center; gap: .6em;
+  padding: 1.2em 1.6em; background: var(--cream); color: var(--ink); border: 4px solid var(--ink); border-radius: 1.6em; box-shadow: 0 .4em 0 var(--ink); animation: pop .3s ease-out; }
+.recall h2 { margin: 0; font-family: var(--display); font-weight: 400; font-size: 2em; text-align: center; color: var(--purple, #6c2bd9); }
+.recall .prompt { margin: 0; font-size: 1.3em; font-weight: 800; text-align: center; opacity: .75; }
+.recall ol { list-style: none; margin: 0; padding: 0; width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: .5em; }
+.recall li { display: flex; align-items: center; justify-content: space-between; gap: .4em; padding: .5em .8em; border: 3px solid var(--ink); border-radius: 1em; font-size: 1.3em; min-height: 2.6em; }
+.recall li b { font-weight: 900; }
+.recall li span { display: flex; }
+.recall li span .avatar { width: 1.6em; height: 1.6em; margin-left: -.3em; }
+.recall li.right { background: var(--lime); }
+.recall li.wrong { opacity: .45; }
+.recall .waiting { display: flex; gap: .4em; }
+.recall .waiting i { width: 2.2em; height: 2.2em; opacity: .25; transition: opacity .2s, transform .2s; }
+.recall .waiting i.in { opacity: 1; transform: translateY(-.2em); }
+.recall .waiting .avatar { width: 100%; height: 100%; }
+.recall .strike { margin: 0; font-family: var(--display); font-size: 1.8em; color: var(--pink); }
+.fight .recall { position: absolute; inset: 3.5em 1em 1em; display: flex; flex-direction: column; gap: .6em; justify-content: center; padding: 1em; background: rgba(29,8,64,.94); border-radius: 1.4em; }
+.fight .recall h2 { color: var(--yellow); font-size: 1.7em; }
+.fight .recall p { margin: 0; text-align: center; font-weight: 800; opacity: .8; }
+.fight .recall button { padding: .8em 1em; border: 3px solid var(--ink); border-radius: 1em; background: var(--cream); color: var(--ink); font: inherit; font-weight: 900; font-size: 1.15em; box-shadow: 0 .25em 0 var(--ink); }
+.fight .recall.locked button { opacity: .4; }
+.fight .recall.locked button.mine { opacity: 1; background: var(--yellow); }
+.fight[data-mode="quake"] .pad button { background: #ffae32; }
+.fight[data-mode="quiz"] .pad { opacity: .3; }
+
+/* Lite mode for TV sticks: keep the look, drop the expensive moving parts. */
+.lite .rays, .lite .beam, .lite .marquee, .lite .shop-head .mascot { animation: none; }
+.lite .marquee, .lite .winners .avatar, .lite .stage-card .badge .art { filter: none; }
+.lite dialog::backdrop { backdrop-filter: none; -webkit-backdrop-filter: none; }
+.lite .beam { display: none; }
+.fight .recall .tag { text-align: center; font-family: var(--display); font-size: 1.1em; color: var(--pink); letter-spacing: .04em; }
+
+/* Big Shush, phases and moves on the phone */
+.fight { position: relative; }
+.fight[data-level="2"] .hp i { background: var(--cyan, #45e8ef); }
+.fight[data-level="3"] .hp i { background: var(--pink); }
+.fight[data-mode="daze"] .pad button { background: var(--yellow); color: var(--ink); animation: glow .35s ease-in-out infinite alternate; }
+.fight[data-mode="daze"] .pad button b::after { content: " ×3"; }
+.fight[data-mode="daze"] .alert { color: var(--yellow); font-size: 2.1em; }
+@keyframes glow { to { box-shadow: 0 .25em 0 var(--ink), 0 0 1.4em rgba(255,207,34,.8); } }
+.pad button.soak { background: #45e8ef; color: var(--ink); animation: alarm .5s steps(2) infinite; }
+.fight[data-mode="bomb"] .alert { color: #45e8ef; font-size: 1.35em; }
+.fight[data-mode="quake"] .pad button { background: #ffae32; color: var(--ink); }
+.fight[data-mode="quake"] .alert { color: #ffae32; }
+.fight[data-mode="intro"] .pad, .fight[data-mode="won"] .pad, .fight[data-mode="quiz"] .pad { opacity: .3; }
+.fight[data-mode="won"] .alert { font-size: 2.6em; }
+.fight .clash {
+  position: absolute; inset: 5em 1em 1em; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .3em;
+  border: 5px solid var(--ink); border-radius: 1.6em; background: var(--yellow); color: var(--ink); font-family: var(--display); font-size: 2.6em;
+  box-shadow: 0 .2em 0 var(--ink); touch-action: none; animation: glow .3s ease-in-out infinite alternate;
+}
+.fight .clash[hidden] { display: none; }
+.fight .clash .avatar { width: 2.2em; height: 2.2em; }
+.fight .clash.pow { animation: pow .1s ease-out; }
+.fight[data-mode="clash"] .alert { color: #ff5d5d; }
+
+/* Knockout awards on the big screen */
+.arena.boss .recall.for-awards { background: none; border: 0; box-shadow: none; width: min(92%, 62em); top: 58%; }
+.awards { display: flex; gap: 1.2em; justify-content: center; width: 100%; }
+.award {
+  flex: 1; max-width: 16em; display: flex; flex-direction: column; align-items: center; gap: .3em; padding: 1em .8em;
+  background: var(--cream); border: 4px solid var(--ink); border-radius: 1.4em; box-shadow: 0 .35em 0 var(--ink);
+  animation: drop .6s var(--pop) both; animation-delay: calc(var(--i) * .35s);
+}
+.award .art { width: 3em; height: 3em; }
+.award b { font-family: var(--display); font-weight: 400; font-size: 1.6em; color: var(--purple); }
+.award .avatar { width: 3.6em; height: 3.6em; }
+.award span { font-weight: 900; font-size: 1.3em; }
+.arena.boss .recall .tag { font-family: var(--display); color: var(--pink); letter-spacing: .05em; }
+/* The moving backdrop costs a full-screen redraw every frame: hold it still while a game is on. */
+body[data-phase="play"] .rays, body[data-phase="play"] .beam { animation-play-state: paused; }
+.fight[data-mode="clash"] .pad { visibility: hidden; }

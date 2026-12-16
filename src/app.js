@@ -5,6 +5,13 @@ import {validCode, clean, MAX, LIMIT} from "./game.js";
 import {inviteURL} from "./net.js";
 import {mountArena} from "./arcade.js";
 
+// TV sticks and smart-TV browsers get a lighter look: no moving backdrop and
+// sharper-but-cheaper canvases. Add ?lite or ?lite=0 to the address to force it.
+{
+  const ask = new URLSearchParams(location.search).get("lite");
+  const tv = /AFT|Silk|SMART-TV|SmartTV|Tizen|Web0S|webOS|CrKey|BRAVIA|AndroidTV|Android TV/i.test(navigator.userAgent);
+  document.documentElement.classList.toggle("lite", ask === null ? tv : ask !== "0");
+}
 const main = document.querySelector("main"), bar = document.querySelector("header");
 const dialog = document.querySelector("dialog"), notice = document.querySelector("#notice");
 let view, game, code = "", connection, loading, actionConfirm, messageTimeout, banner = "";
@@ -155,7 +162,7 @@ const events = {
       keepAwake();
       const box = main.querySelector(".arena");
       if (next.phase === "play" && box) {
-        try { arena = mountArena(box, game, d => connection?.live?.(d), chime); }
+        try { arena = mountArena(box, game, d => connection?.live?.(d), {beep: chime, audio: () => sound && audio?.state === "running" ? audio : null}); }
         catch (err) { console.error(err); }
       }
     } else main.innerHTML = room(game,code);
