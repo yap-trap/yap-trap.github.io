@@ -1,4 +1,6 @@
-import {icon, avatar} from "./art.js";
+import {icon, avatar, mascot, itemIcon, stageIcon} from "./art.js";
+import {stages, runs, items} from "./stages.js";
+import {arenaMarkup} from "./arcade.js";
 import {decks} from "./prompts.js";
 import {LIMIT, MIN, MAX, points, timers} from "./game.js";
 import {inviteURL, local} from "./net.js";
@@ -83,7 +85,7 @@ function settings(s) {
   const note = missing ? "Waiting for away players" : online < MIN ? `${MIN-online} more to start` : "";
   return `<div class="settings">
     <select aria-label="Prompts" data-setting="deck">${decks.map(d => `<option ${d === s.deck ? "selected" : ""}>${d}</option>`).join("")}</select>
-    <select aria-label="Turns in the hot seat" data-setting="laps"><option value="1">1 turn each</option><option value="2" ${s.laps===2 ? "selected" : ""}>2 turns each</option></select>
+    <select aria-label="Run length" data-setting="run">${Object.entries(runs).map(([k,r]) => `<option value="${k}" ${k === s.run ? "selected" : ""}>${r.label}</option>`).join("")}</select>
     <select aria-label="Timer" data-setting="timer">${Object.entries(timers).map(([k,t]) => `<option value="${k}" ${k === s.timer ? "selected" : ""}>${t.label}</option>`).join("")}</select>
   </div>
   ${button("start","Start "+icon("arrow"),"big yellow",online < MIN || missing ? "disabled" : "")}
@@ -165,6 +167,7 @@ function voting(s) {
     const inner = `<b class="letter c${i%4}">${"ABCDEFGH"[i]}</b><span>${esc(a.text)}</span>`;
     if (!s.me) return `<div class="choice" style="--i:${i}">${inner}</div>`;
     if (a.mine) return "";
+    if (s.crossed === i) return `<div class="choice crossed" title="Peek says this one’s a fake">${inner}</div>`;
     return button("pick",inner,"choice",`data-id="${i}"`);
   }).join("");
   return `<section class="${s.me?"controller":"play ballot"} ${s.options.length > 4 ? "many" : ""}">${prompt(s)}
@@ -188,7 +191,7 @@ function results(s) {
     ${s.me ? `<p class="instruction gain">+${player(s,s.me).gain}</p>` : ""}
     <div class="choices">${cards}</div>
     ${s.me ? "" : `<div class="scores">${ranked(s).map(p=>`<span>${avatar(p.avatar)}<b>${p.score}</b>${p.gain ? `<small>+${p.gain}</small>` : ""}</span>`).join("")}</div>`}
-    ${control(s) ? button("next",(s.round === s.total ? "Final scores" : "Next")+icon("arrow"),"big yellow") : ""}
+    ${control(s) ? button("next",(s.round === s.total && s.stage === s.plan.length - 1 ? "Final scores" : "Next")+icon("arrow"),"big yellow") : ""}
     </section>`;
 }
 
@@ -219,14 +222,70 @@ function final(s) {
   </section>`;
 }
 
+// The run at a glance: one badge per stage, the current one lit.
+function track(s) {
+  return `<ol class="track" aria-label="Stage ${s.stage + 1} of ${s.plan.length}">${s.plan.map((k, i) =>
+    `<li class="${i < s.stage ? "done" : i === s.stage ? "now" : ""}" title="${stages[k].name}">${stageIcon(k)}</li>`).join("")}</ol>`;
+}
+
+function intro(s) {
+  const info = stages[s.kind];
+  if (s.me && player(s,s.me).late) return `<section class="controller">${pending("You’re in next stage")}</section>`;
+  return `<section class="${s.me ? "controller" : "play"} stage-card">
+    ${track(s)}
+    <div class="badge">${stageIcon(s.kind)}</div>
+    <h1 class="stage-name">${info.name}</h1>
+    <p class="how">${info.how}</p>
+    ${clock(s)}
+    ${control(s) ? button("go","Go "+icon("arrow"),"big yellow") : ""}
+  </section>`;
+}
+
+function arena(s) {
+  if (s.me && player(s,s.me).late) return `<section class="controller">${track(s)}${pending("You’re in next stage")}</section>`;
+  const top = s.me ? "" : `<div class="arena-top"><span class="stage-tag">${stageIcon(s.kind)}${stages[s.kind].name}</span>${clock(s)}
+    ${control(s) ? button("stop","End early","text-btn") : ""}</div>`;
+  return top + arenaMarkup(s) + (s.me ? `<div class="arena-clock">${clock(s)}</div>` : "");
+}
+
+const coin = n => `<span class="coins">${icon("coin")}<b>${n}</b></span>`;
+function shop(s) {
+  const next = stages[s.upcoming];
+  const list = ranked(s).filter(p => !p.late || p.items.length);
+  if (!s.me) return `<section class="play shop-tv ${list.length > 5 ? "many" : ""}">
+    ${track(s)}
+    <div class="shop-head">${mascot()}<div><p class="next">Next up</p><h1>${stageIcon(s.upcoming)}${next.name}</h1></div></div>
+    <div class="board paper standings">${list.map((p,i)=>`<div style="--i:${i}" class="${s.ready.includes(p.id) ? "set" : ""}">
+      <b>${list.findIndex(o=>o.score===p.score)+1}</b>${avatar(p.avatar)}<strong>${esc(p.name)}</strong>
+      <span class="bag">${p.items.map(itemIcon).join("")}</span>
+      ${p.stageGain ? `<small>+${p.stageGain}</small>` : ""}<b>${p.score}</b>${s.ready.includes(p.id) ? icon("check") : ""}</div>`).join("")}</div>
+    ${clock(s)}${control(s) ? button("go","Start "+next.name+" "+icon("arrow"),"text-btn") : ""}
+  </section>`;
+  const me = player(s,s.me);
+  const done = s.ready.includes(s.me);
+  return `<section class="controller shop">
+    <div class="haul"><span>+${me.stageGain} <small>pts</small></span><span>+${me.earned} ${icon("coin")}</span></div>
+    <div class="shop-bar"><h1>Shop</h1>${coin(me.coins)}</div>
+    <p class="next">Next: ${stageIcon(s.upcoming)} <b>${next.name}</b></p>
+    <div class="items">${s.shelf.map(k => {
+      const item = items[k], owned = me.items.includes(k);
+      return `<div class="item ${owned ? "owned" : ""}">${itemIcon(k)}<span><b>${item.name}</b><small>${item.text}</small></span>
+        ${owned ? `<em>${icon("check")}</em>` : button("buy", `${icon("coin")}${item.cost}`, "cost", `data-item="${k}" ${done || me.coins < item.cost ? "disabled" : ""}`)}</div>`;
+    }).join("")}</div>
+    ${done ? pending("Waiting for everyone") : button("ready","Ready "+icon("check"),"big yellow")}
+    ${clock(s)}
+  </section>`;
+}
+
 export function room(state, code) {
-  return ({lobby, write:writing, vote:voting, reveal:results, final})[state.phase](state,code);
+  return ({lobby, intro, play:arena, write:writing, vote:voting, reveal:results, shop, final})[state.phase](state,code);
 }
 
 export const instructions = `<h2 id="dialog-title">How to play</h2>
-  <ol><li>One player answers a question for real. Everyone else writes a fake in their voice.</li>
-    <li>Find the real answer: <b>+${points.guess}</b>. Fool someone: <b>+${points.trick}</b> each.</li>
-    <li>The hot seat picks the funniest fake: <b>+${points.laugh}</b>.</li></ol>
+  <p>A run mixes Yap Trap rounds with action games. Points carry through the whole run.</p>
+  <ol><li><b>Yap Trap:</b> one player answers for real, everyone else fakes it. Find the real one: <b>+${points.guess}</b>. Fool someone: <b>+${points.trick}</b>.</li>
+    <li><b>Action games:</b> Sky Hop, Road Rush and the Big Shush boss fight, played on your phone.</li>
+    <li><b>Shop:</b> spend coins between stages on power-ups for the next one.</li></ol>
   ${button("practice","Try it "+icon("arrow"),"big yellow")}`;
 
 export function practice(index) {

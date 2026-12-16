@@ -3,13 +3,14 @@ import {icon, confetti} from "./art.js";
 import {phone, screen, save, get} from "./session.js";
 import {validCode, clean, MAX, LIMIT} from "./game.js";
 import {inviteURL} from "./net.js";
+import {mountArena} from "./arcade.js";
 
 const main = document.querySelector("main"), bar = document.querySelector("header");
 const dialog = document.querySelector("dialog"), notice = document.querySelector("#notice");
 let view, game, code = "", connection, loading, actionConfirm, messageTimeout, banner = "";
 let audio, sound = get("sound") !== false, wake;
 let details = get("player") || {name:"", avatar: Math.floor(Math.random()*MAX)};
-let draft = "", lastFrame = "", deadline = null, lastSecond = null;
+let draft = "", lastFrame = "", deadline = null, lastSecond = null, arena = null;
 
 function unlock() {
   if (!sound) return;
@@ -74,8 +75,10 @@ function page(name, html) {
   main.innerHTML = html;
   window.scrollTo(0,0);
 }
+function leaveArena() { arena?.stop(); arena = null; }
 function reset() {
   dialog.close();
+  leaveArena();
   connection?.stop();
   connection = game = loading = null;
   wake?.release().catch(()=>{});
@@ -104,6 +107,7 @@ function start(host) {
 }
 
 const events = {
+  live(data) { arena?.live(data); },
   status(message) { if (message !== banner) {banner = message; toast("");} },
   error(reason) { main.querySelectorAll("button:disabled:not([data-do=start])").forEach(el => el.disabled = false); toast(reason); },
   failed(reason) {
@@ -122,7 +126,7 @@ const events = {
       if (dialog.open && actionConfirm) dialog.close();
       if (stage === "phone" && prior) buzz(next.phase === "final" ? [80,60,80,60,200] : 60);
       if (next.phase === "final") { confetti(); chime([392,523,659,784,659,1046],.14); }
-      else chime(({write:[392,587,784],vote:[550,440,660],reveal:[440,659,880,1046]})[next.phase] || [523,784]);
+      else chime(({write:[392,587,784],vote:[550,440,660],reveal:[440,659,880,1046],intro:[523,659,784,1046],shop:[784,988,1175],play:[880,1175]})[next.phase] || [523,784]);
     } else if (prior && next.players.length > prior.players.length) chime([620,830]);
     code = roomCode;
     game = next;
@@ -142,10 +146,18 @@ const events = {
       }
       return;
     }
+    // A running action game keeps its canvas; only the clock and roster change.
+    if (!changed && next.phase === "play" && arena) { tickClock(); return; }
     if (changed) {
+      leaveArena();
       document.body.dataset.phase = next.phase;
       page(stage,room(game,code));
       keepAwake();
+      const box = main.querySelector(".arena");
+      if (next.phase === "play" && box) {
+        try { arena = mountArena(box, game, d => connection?.live?.(d), chime); }
+        catch (err) { console.error(err); }
+      }
     } else main.innerHTML = room(game,code);
     // Entrance animations play once per phase, not on every roster update.
     main.classList.toggle("fresh", changed);
@@ -208,7 +220,10 @@ document.addEventListener("click", e => {
     case "swap": return ask("New prompt?", "Everyone’s answers for this round will be cleared.", "Swap it", ()=>act("swap"));
     case "skip": return ask("Skip this round?", "No points will be awarded for this turn.", "Skip round", ()=>act("skip"));
     case "pick": if (act(action,id)) { el.classList.add("chosen"); hold(".choice"); } return;
-    case "start": case "next": case "lobby": return act(action,id);
+    case "buy": if (act(action, el.dataset.item)) el.disabled = true; return;
+    case "ready": if (act(action)) el.disabled = true; return;
+    case "stop": return ask("End this game now?", "Scores are counted from where everyone is.", "End it", ()=>act("stop"));
+    case "start": case "next": case "lobby": case "go": return act(action,id);
   }
 });
 
@@ -218,7 +233,7 @@ document.addEventListener("input", ({target}) => {
 });
 document.addEventListener("change", ({target}) => {
   const setting = target.dataset.setting;
-  if (setting) act(setting,setting==="laps" ? Number(target.value) : target.value);
+  if (setting) act(setting,target.value);
 });
 document.addEventListener("submit", e => {
   e.preventDefault(); unlock();

@@ -1,11 +1,13 @@
 import {choosePrompt, decks} from "./prompts.js";
+import {stages, arcade, runs, items, shelf, START_COINS, INTRO, coinsFor, placePoints} from "./stages.js";
+import {Boss} from "./boss.js";
 
 export const MIN = 3, MAX = 8, LIMIT = 60;
 export const points = {guess: 500, trick: 300, laugh: 200, recognized: 100};
-// Seconds to write and to vote. "off" lets the captain move things along by hand.
+// Seconds to write, vote and shop. "off" lets the captain move things along by hand.
 export const timers = {
-  relaxed: {label: "Relaxed", write: 100, vote: 50},
-  speedy: {label: "Speedy", write: 60, vote: 30},
+  relaxed: {label: "Relaxed", write: 100, vote: 50, shop: 45},
+  speedy: {label: "Speedy", write: 60, vote: 30, shop: 30},
   off: {label: "No timer"}
 };
 export const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ";
@@ -15,6 +17,8 @@ export const clean = s => typeof s === "string" ? s.normalize("NFKC")
   .trim().replace(/\s+/g, " ") : "";
 const key = s => clean(s).toLowerCase().replace(/[.!?]+$/, "");
 const check = (ok, reason) => { if (!ok) throw new Error(reason); };
+const fresh = () => ({score: 0, gain: 0, stageGain: 0, earned: 0, coins: START_COINS, items: [],
+  laughs: 0, fooled: 0, caught: 0, late: false});
 
 function shuffle(list) {
   for (let i = list.length - 1; i; i--) {
@@ -34,10 +38,12 @@ export class Game {
     this.turn = 0;
     this.revision = 0;
     this.deck = decks[0];
-    this.laps = 1;
+    this.run = "short";
     this.timer = "relaxed";
     this.deadline = 0;
     this.recent = recent;
+    this.plan = [];
+    this.stage = -1;
     this.order = [];
     this.answers = [];
     this.votes = {};
@@ -48,8 +54,11 @@ export class Game {
   player(id) { return this.players.find(p => p.id === id); }
   get captain() { return this.players.find(p => p.online && !p.late)?.id ?? this.players.find(p => p.online)?.id; }
   get star() { return this.order[this.turn]; }
+  get kind() { return this.plan[this.stage]?.kind; }
+  get upcoming() { return this.plan[this.stage + 1]?.kind; }
   // Players the room waits for: connected and not waiting for the next round.
   get active() { return this.players.filter(p => p.online && !p.late); }
+  has(p, item) { return p.items.includes(item); }
 
   add(name, avatar) {
     check(this.players.length < MAX, "This room is full. Try teaming up on one phone.");
@@ -59,9 +68,13 @@ export class Game {
     check(Number.isInteger(avatar) && avatar >= 0 && avatar < MAX, "Choose a character.");
     const id = ++this.serial;
     const late = this.phase !== "lobby";
-    this.players.push({id, name, avatar, online: true, late, score: 0, gain: 0, laughs: 0, fooled: 0, caught: 0});
-    // Latecomers still get a turn in the hot seat, at the end of the line.
-    if (late && this.phase !== "final") this.order.push(id);
+    this.players.push({id, name, avatar, online: true, ...fresh(), late});
+    // Latecomers still get a turn in the hot seat, in the next Yap Trap stage.
+    if (late && this.phase !== "final") {
+      const later = this.plan.slice(this.stage + 1).find(s => s.kind === "yap");
+      if (later) later.order.push(id);
+      else if (this.kind === "yap") this.order.push(id);
+    }
     return id;
   }
 
@@ -70,21 +83,62 @@ export class Game {
     this.players = this.players.filter(p => p.id !== id);
   }
 
-  start() {
-    check(this.players.length >= MIN, `You need at least ${MIN} players.`);
-    check(this.players.every(p => p.online), "Wait for everyone to connect or remove offline players.");
-    const ids = shuffle(this.players.map(p => p.id));
-    this.order = this.laps === 2 ? ids.concat(shuffle([...ids])) : ids;
-    // Never give someone two turns in a row when the second lap starts.
-    if (this.laps === 2 && this.order[ids.length] === this.order[ids.length - 1]) {
-      const i = ids.length;
-      [this.order[i], this.order[i + 1]] = [this.order[i + 1], this.order[i]];
-    }
-    this.turn = 0;
-    this.write();
+  // A run mixes Yap Trap stages and action games, never two Yap Trap stages in a row.
+  makePlan() {
+    const {yap, arcade: count} = runs[this.run];
+    const games = shuffle([...arcade]).slice(0, count);
+    let list;
+    do list = shuffle([...Array(yap).fill("yap"), ...games]);
+    while (list.some((k, i) => k === "yap" && list[i + 1] === "yap"));
+    return list;
   }
 
-  limit(phase) { return timers[this.timer]?.[phase] || 0; }
+  start(kinds) {
+    check(this.players.length >= MIN, `You need at least ${MIN} players.`);
+    check(this.players.every(p => p.online), "Wait for everyone to connect or remove offline players.");
+    this.plan = (kinds || this.makePlan()).map(kind => ({kind, order: []}));
+    // Everyone gets one turn in the hot seat, spread over the Yap Trap stages.
+    const yaps = this.plan.filter(s => s.kind === "yap");
+    if (yaps.length) shuffle(this.players.map(p => p.id)).forEach((id, i) => yaps[i % yaps.length].order.push(id));
+    for (const p of this.players) Object.assign(p, fresh());
+    this.stage = -1;
+    this.nextStage();
+  }
+
+  limit(phase) {
+    if (phase === "play") return stages[this.kind].time;
+    if (phase === "intro") return INTRO;
+    return timers[this.timer]?.[phase] || 0;
+  }
+  setDeadline() { this.deadline = this.limit(this.phase) ? this.clock() + this.limit(this.phase) * 1000 : 0; }
+
+  nextStage() {
+    this.stage++;
+    if (this.stage >= this.plan.length) return this.finish();
+    this.phase = "intro";
+    this.revision++;
+    this.result = null;
+    for (const p of this.players) { p.late = false; p.stageGain = 0; p.gain = 0; }
+    this.setDeadline();
+  }
+
+  begin() {
+    if (this.kind === "yap") {
+      this.order = this.plan[this.stage].order;
+      this.turn = 0;
+      // A stage can be empty if everyone's turn came earlier; skip it.
+      if (!this.order.length) return this.endStage();
+      return this.write();
+    }
+    this.phase = "play";
+    this.revision++;
+    this.seed = Math.floor(Math.random() * 2 ** 31);
+    this.best = {};
+    this.live = {};
+    this.boss = this.kind === "boss" ? new Boss(this.active, this.clock()) : null;
+    this.ending = false;
+    this.setDeadline();
+  }
 
   write() {
     this.phase = "write";
@@ -93,9 +147,10 @@ export class Game {
     this.recent = [...this.recent.filter(q => q !== this.prompt), this.prompt];
     this.answers = [];
     this.votes = {};
+    this.peeks = {};
     this.overtime = false;
     for (const p of this.players) { p.gain = 0; p.late = false; }
-    this.deadline = this.limit("write") ? this.clock() + this.limit("write") * 1000 : 0;
+    this.setDeadline();
   }
 
   get canVote() {
@@ -121,6 +176,8 @@ export class Game {
     } else if (this.phase === "vote") {
       const voters = this.active.filter(p => this.options(p.id).length);
       if (voters.every(p => this.votes[p.id] !== undefined) && Object.keys(this.votes).length) this.reveal();
+    } else if (this.phase === "shop") {
+      if (this.active.every(p => this.shopped.has(p.id))) this.nextStage();
     }
   }
 
@@ -129,7 +186,12 @@ export class Game {
     this.phase = "vote";
     this.revision++;
     shuffle(this.answers);
-    this.deadline = this.limit("vote") ? this.clock() + this.limit("vote") * 1000 : 0;
+    // Peek crosses out one fake that isn't yours.
+    for (const p of this.players) {
+      const fakes = this.answers.flatMap((a, i) => a.by !== p.id && a.by !== this.star ? [i] : []);
+      if (this.has(p, "peek") && p.id !== this.star && fakes.length > 1) this.peeks[p.id] = fakes[Math.floor(Math.random() * fakes.length)];
+    }
+    this.setDeadline();
   }
 
   // Indexes of answers a player may pick: never their own.
@@ -164,20 +226,99 @@ export class Game {
           p.caught++;
           author.gain += points.recognized;
         } else {
-          author.gain += points.trick;
+          author.gain += this.has(author, "ham") ? points.trick * 1.5 : points.trick;
           author.fooled++;
         }
       }
     });
-    for (const p of this.players) p.score += p.gain;
+    for (const p of this.players) {
+      if (this.has(p, "double")) p.gain *= 2;
+      p.score += p.gain;
+      p.stageGain += p.gain;
+    }
   }
 
   next() {
-    if (this.turn + 1 >= this.order.length) {
-      this.phase = "final";
-      this.revision++;
-      this.deadline = 0;
-    } else { this.turn++; this.write(); }
+    if (this.turn + 1 < this.order.length) { this.turn++; this.write(); }
+    else this.endStage();
+  }
+
+  // Action games: phones report their own progress; the boss lives here.
+  input(id, data) {
+    if (this.phase !== "play" || !data || typeof data !== "object") return;
+    const p = this.player(id);
+    if (!p || p.late) return;
+    if (this.boss) return this.boss.input(id, data, this.clock());
+    const num = v => Number.isFinite(v) ? Math.round(v * 10) / 10 : 0;
+    const s = Math.max(0, Math.min(9999, Math.floor(num(data.s))));
+    this.live[id] = [num(data.x), num(data.y), s, Number(data.f) | 0];
+    this.best[id] = Math.max(this.best[id] || 0, s);
+  }
+
+  liveView() {
+    if (this.phase !== "play") return null;
+    if (this.boss) return {kind: "boss", ...this.boss.view(this.clock())};
+    return {kind: this.kind, players: this.live, best: this.best};
+  }
+
+  endPlay() {
+    const list = this.players.filter(p => !p.late);
+    if (this.boss) {
+      const view = this.boss.view(this.clock());
+      const top = Math.max(1, ...view.players.map(p => p.dmg));
+      const won = view.state === "won";
+      this.result = won ? "won" : "lost";
+      for (const p of list) {
+        const dmg = view.players.find(q => q.id === p.id)?.dmg || 0;
+        p.gain = (won ? 500 : 150) + Math.round(900 * dmg / top / 50) * 50;
+        p.stat = dmg;
+      }
+    } else {
+      for (const p of list) {
+        p.stat = this.best[p.id] || 0;
+        const rank = list.filter(q => (this.best[q.id] || 0) > p.stat).length;
+        p.gain = placePoints(rank, list.length);
+      }
+    }
+    for (const p of list) {
+      if (this.has(p, "double")) p.gain *= 2;
+      p.score += p.gain;
+      p.stageGain = p.gain;
+    }
+    this.boss = null;
+    this.endStage();
+  }
+
+  endStage() {
+    const list = this.players.filter(p => !p.late);
+    const low = Math.min(...list.map(p => p.stageGain));
+    for (const p of this.players) {
+      const rank = list.filter(q => q.stageGain > p.stageGain).length;
+      p.earned = p.late ? 0 : coinsFor(rank, list.length, p.stageGain === low);
+      p.coins += p.earned;
+      p.items = [];
+    }
+    if (this.stage + 1 >= this.plan.length) return this.finish();
+    this.phase = "shop";
+    this.revision++;
+    this.shopped = new Set();
+    this.setDeadline();
+  }
+
+  buy(id, item) {
+    const p = this.player(id);
+    check(shelf(this.upcoming).includes(item), "That’s not in the shop right now.");
+    check(!this.has(p, item), "You already have that.");
+    check(!this.shopped.has(id), "You’re already set. Wait for the next stage.");
+    check(p.coins >= items[item].cost, "Not enough coins.");
+    p.coins -= items[item].cost;
+    p.items.push(item);
+  }
+
+  finish() {
+    this.phase = "final";
+    this.revision++;
+    this.deadline = 0;
   }
 
   lobby() {
@@ -186,15 +327,27 @@ export class Game {
     this.answers = [];
     this.votes = {};
     this.order = [];
+    this.plan = [];
+    this.stage = -1;
     this.turn = 0;
     this.prompt = "";
     this.deadline = 0;
-    for (const p of this.players) Object.assign(p, {score:0, gain:0, laughs:0, fooled:0, caught:0, late:false});
+    this.boss = null;
+    for (const p of this.players) Object.assign(p, fresh());
   }
 
-  // Called by the screen a few times a second. Returns true if anything changed.
+  // Called by the screen several times a second. Returns true if the phase or
+  // anything phones show changed.
   tick() {
-    if (!this.deadline || this.clock() < this.deadline) return false;
+    const now = this.clock();
+    if (this.phase === "play" && this.boss) {
+      this.boss.step(now, id => this.player(id)?.online);
+      if (this.boss.state === "won" && !this.ending) { this.ending = true; this.deadline = Math.min(this.deadline, now + 3000); }
+    }
+    if (!this.deadline || now < this.deadline) return false;
+    if (this.phase === "intro") { this.begin(); return true; }
+    if (this.phase === "play") { this.endPlay(); return true; }
+    if (this.phase === "shop") { this.nextStage(); return true; }
     if (this.phase === "vote") { this.reveal(); return true; }
     if (this.phase === "write" && !this.overtime) {
       // Time's up: vote if we can, otherwise wait on the missing answers.
@@ -212,13 +365,18 @@ export class Game {
     check(revision === this.revision && phase === this.phase, "The room has moved on.");
     if (action === "answer" && this.phase === "write" && id) return this.answer(id, value);
     if (action === "pick" && this.phase === "vote" && id) return this.pick(id, value);
+    if (action === "buy" && this.phase === "shop" && id) return this.buy(id, value);
+    if (action === "ready" && this.phase === "shop" && id) { this.shopped.add(id); return this.settle(); }
     check(id === 0 || id === this.captain, "Only the host or captain can do that.");
     if (action === "lobby") return this.lobby();
     switch (this.phase + "/" + action) {
       case "lobby/start": return this.start();
       case "lobby/deck": if (decks.includes(value)) this.deck = value; return;
-      case "lobby/laps": this.laps = value === 2 ? 2 : 1; return;
+      case "lobby/run": if (Object.hasOwn(runs, value)) this.run = value; return;
       case "lobby/timer": if (Object.hasOwn(timers, value)) this.timer = value; return;
+      case "intro/go": return this.begin();
+      case "play/stop": return this.endPlay();
+      case "shop/go": return this.nextStage();
       case "write/swap": return this.write();
       case "write/close": return this.vote();
       case "write/skip": case "vote/skip": case "reveal/next": return this.next();
@@ -228,11 +386,13 @@ export class Game {
   }
 
   view(id = 0) {
-    const {phase, captain, star, turn, prompt, deck, laps, timer, revision, players} = this;
+    const {phase, captain, star, turn, prompt, deck, run, timer, revision, players, stage, kind, upcoming} = this;
     const state = {phase, captain, star, round: turn + 1, total: this.order.length, prompt,
-      deck, laps, timer, revision, me: id, players: players.map(p => ({...p})),
+      deck, run, timer, revision, me: id, stage, kind, upcoming, plan: this.plan.map(s => s.kind),
+      players: players.map(({id, name, avatar, online, late, score, gain, stageGain, earned, coins, items, stat, laughs, fooled, caught}) =>
+        ({id, name, avatar, online, late, score, gain, stageGain, earned, coins, items, stat, laughs, fooled, caught})),
       remaining: this.deadline ? Math.max(0, this.deadline - this.clock()) : null,
-      limit: phase === "write" || phase === "vote" ? this.limit(phase) : 0};
+      limit: ["write", "vote", "shop", "play", "intro"].includes(phase) ? this.limit(phase) : 0};
     if (phase === "write") {
       state.ready = this.answers.map(a => a.by);
       state.mine = this.answers.find(a => a.by === id)?.text;
@@ -242,9 +402,12 @@ export class Game {
     if (phase === "vote") {
       state.ready = Object.keys(this.votes).map(Number);
       state.picked = this.votes[id];
+      state.crossed = this.peeks[id];
       state.options = this.answers.map(a => ({text:a.text, mine:a.by === id}));
     }
     if (phase === "reveal") state.results = this.answers;
+    if (phase === "play") state.seed = this.seed;
+    if (phase === "shop") { state.ready = [...this.shopped]; state.shelf = shelf(upcoming); state.result = this.result; }
     return state;
   }
 }

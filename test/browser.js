@@ -1,4 +1,4 @@
-// End-to-end playtest: one big screen and three phones play a full game over
+// End-to-end playtest: one big screen and three phones play a full run over
 // the Wi-Fi relay. Uses an installed Chrome or Edge.
 // Usage: node test/browser.js [screenshot-folder]   (PLAYERS=8, BASE=<deployed url> optional)
 import {chromium} from "playwright-core";
@@ -56,38 +56,107 @@ try {
   await snap(tv, "03-tv-lobby");
   await snap(phones[0], "04-phone-lobby-captain");
 
-  // The captain is the first to join; they start a game with the timer off.
+  // The captain is the first to join; they start a full run with the timer off.
   await phones[0].selectOption("[data-setting=timer]", "off");
-  await tv.waitForFunction(() => document.querySelector("[data-setting=timer]").value === "off");
+  await phones[0].selectOption("[data-setting=run]", "full");
+  await tv.waitForFunction(() => document.querySelector("[data-setting=run]").value === "full");
   await phones[0].click("[data-do=start]");
-  await tv.waitForSelector(".play .question");
 
-  for (let round = 1; round <= n; round++) {
-    await tv.waitForFunction(([r, n]) => document.querySelector(".eyebrow")?.textContent.startsWith(`${r} / ${n}`), [round, n]);
-    await tv.waitForSelector("body[data-phase=write]");
-    if (round === 1) { await tv.waitForTimeout(1200); await snap(tv, "05-tv-write"); }
-    for (const [i, phone] of phones.entries()) {
-      await phone.waitForSelector("textarea");
-      await phone.fill("textarea", `Round ${round} answer from ${names[i]}`);
-      if (round === 1 && i === 0) { await phone.waitForTimeout(800); await snap(phone, "06-phone-write"); }
-      await phone.click("#answer .big");
-    }
-    await tv.waitForSelector("body[data-phase=vote]");
-    if (round === 1) { await tv.waitForTimeout(1500); await snap(tv, "07-tv-vote"); }
-    for (const [i, phone] of phones.entries()) {
-      await phone.waitForSelector("button.choice");
-      if (round === 1 && i === 0) { await phone.waitForTimeout(1200); await snap(phone, "08-phone-vote"); }
-      await phone.click("button.choice");
-    }
-    await tv.waitForSelector("body[data-phase=reveal]");
-    if (round === 1) {
-      await tv.waitForTimeout(1500 * n + 2500);
-      await snap(tv, "09-tv-reveal");
-      await snap(phones[1], "10-phone-reveal");
-    }
-    await phones[0].click("[data-do=next]");
+  const seen = new Set(), kinds = new Set();
+  const phase = () => tv.evaluate(() => document.body.dataset.phase);
+  const once = async (name, fn) => { if (!seen.has(name)) { seen.add(name); await fn(); } };
+  let round = 0, guard = 0;
+  while (!(await tv.$(".final"))) {
+    if (++guard > 400) throw new Error("The run never finished.");
+    const now = await phase();
+    if (now === "intro") {
+      const kind = await tv.evaluate(() => document.querySelector(".stage-name")?.textContent);
+      await once("intro-" + kind, async () => { await tv.waitForTimeout(900); await snap(tv, `20-tv-intro-${kind.replace(/\W/g, "")}`); await snap(phones[1], `21-phone-intro-${kind.replace(/\W/g, "")}`); });
+      await phones[0].click("[data-do=go]").catch(() => {});
+      await tv.waitForFunction(() => document.body.dataset.phase !== "intro");
+    } else if (now === "write") {
+      round++;
+      await tv.waitForTimeout(400);
+      await once("write", () => snap(tv, "05-tv-write"));
+      for (const [i, phone] of phones.entries()) {
+        const box = await phone.waitForSelector("textarea", {timeout: 5000}).catch(() => null);
+        if (!box) continue;
+        await phone.fill("textarea", `Answer ${round} from ${names[i]}`);
+        if (i === 0) await once("phone-write", () => snap(phone, "06-phone-write"));
+        await phone.click("#answer .big");
+      }
+      await tv.waitForFunction(() => document.body.dataset.phase !== "write");
+    } else if (now === "vote") {
+      await once("vote", async () => { await tv.waitForTimeout(1200); await snap(tv, "07-tv-vote"); });
+      for (const [i, phone] of phones.entries()) {
+        const choice = await phone.waitForSelector("button.choice", {timeout: 5000}).catch(() => null);
+        if (!choice) continue;
+        if (i === 0) await once("phone-vote", () => snap(phone, "08-phone-vote"));
+        await choice.click({timeout: 3000}).catch(() => {});
+      }
+      await tv.waitForFunction(() => document.body.dataset.phase !== "vote");
+    } else if (now === "reveal") {
+      await once("reveal", async () => { await tv.waitForTimeout(1500 * n + 2000); await snap(tv, "09-tv-reveal"); await snap(phones[1], "10-phone-reveal"); });
+      await phones[0].click("[data-do=next]");
+      await tv.waitForFunction(() => document.body.dataset.phase !== "reveal");
+    } else if (now === "play") {
+      const kind = await tv.evaluate(() => [...document.querySelector(".arena").classList].find(c => c !== "arena"));
+      kinds.add(kind);
+      await playArcade(kind);
+    } else if (now === "shop") {
+      await tv.waitForTimeout(500);
+      for (const [i, phone] of phones.entries()) {
+        await phone.waitForSelector(".shop", {timeout: 5000});
+        const buy = await phone.$(`.item:nth-child(${(i % 3) + 1}) .cost:not([disabled])`) || await phone.$(".cost:not([disabled])");
+        if (buy) { await buy.click(); await phone.waitForTimeout(300); }
+        if (i === 0) await once("phone-shop", () => snap(phone, "30-phone-shop"));
+      }
+      await once("tv-shop", () => snap(tv, "31-tv-shop"));
+      for (const phone of phones) await phone.click("[data-do=ready]");
+      await tv.waitForFunction(() => document.body.dataset.phase !== "shop");
+    } else await tv.waitForTimeout(200);
   }
-  await tv.waitForSelector(".final");
+  assert.ok(kinds.has("hop") && kinds.has("road") && kinds.has("boss"), "every action game played: " + [...kinds]);
+
+  // Bots for the action games: hold arrows to hop, hop forward on the road,
+  // and hammer the boss while respecting its shush.
+  async function playArcade(kind) {
+    const until = Date.now() + (kind === "boss" ? 45000 : 11000);
+    let k = 0;
+    while (Date.now() < until && await phase() === "play") {
+      k++;
+      for (const [i, phone] of phones.entries()) {
+        if (kind === "hop") {
+          const key = (k + i) % 6 < 3 ? "ArrowLeft" : "ArrowRight";
+          await phone.keyboard.down(key); await phone.waitForTimeout(40); await phone.keyboard.up(key);
+          if (k === 4) await (await phone.$("[data-jet]"))?.click();
+        } else if (kind === "road") {
+          await phone.keyboard.press(k % 7 === i ? "ArrowRight" : "ArrowUp");
+          if (k === 5) await (await phone.$("[data-leap]"))?.click();
+        } else {
+          const mode = await phone.evaluate(() => document.querySelector(".fight")?.dataset.mode);
+          const boost = await phone.$("[data-boost]:visible");
+          if (boost) { await boost.click({timeout: 800}).catch(() => {}); continue; }
+          if (mode === "shush" || mode === "ko") continue;
+          const danger = await phone.evaluate(() => [...document.querySelectorAll(".pad button")].findIndex(b => b.classList.contains("danger")));
+          const side = danger === 0 ? 1 : danger === 1 ? 0 : (k + i) % 2;
+          for (let t = 0; t < 3; t++) await phone.click(`.pad button[data-side="${side}"]`, {force: true, timeout: 800}).catch(() => {});
+        }
+      }
+      if (k === (kind === "boss" ? 25 : 8)) {
+        await snap(tv, `40-tv-${kind}`);
+        await snap(phones[0], `41-phone-${kind}`);
+      }
+      await tv.waitForTimeout(kind === "boss" ? 30 : 120);
+    }
+    if (await phase() === "play") {
+      if (kind === "boss") await snap(tv, "42-tv-boss-end");
+      await tv.click("[data-do=stop]");
+      await tv.click("dialog [data-do=confirm]");
+    }
+    await tv.waitForFunction(() => document.body.dataset.phase !== "play");
+  }
+
   await tv.waitForTimeout(1500);
   await snap(tv, "11-tv-final");
   await snap(phones[2], "12-phone-final");
@@ -106,7 +175,7 @@ try {
     !document.querySelector(".lobby .player.offline"), n);
 
   assert.deepEqual(errors, []);
-  console.log(`Browser playtest passed: room ${code}, ${n} players, ${n} rounds, rejoin OK.`);
+  console.log(`Browser playtest passed: room ${code}, ${n} players, ${round} Yap Trap rounds, games: ${[...kinds].join(", ")}, rejoin OK.`);
 } finally {
   await browser.close();
   server?.close();

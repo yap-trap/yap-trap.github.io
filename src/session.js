@@ -69,6 +69,8 @@ export function screen(events) {
         return update();
       }
       if (!id || active.get(id) !== link) return;
+      // Action-game input streams in several times a second; it never triggers a full update.
+      if (msg.type === "live") return game.input(id, msg.d);
       try {
         if (msg.type === "leave") {
           if (game.phase === "lobby") return remove(id);
@@ -99,7 +101,14 @@ export function screen(events) {
   const timer = setInterval(() => {
     for (const link of links) if (Date.now() - link.last > 35000) link.close();
   }, 5000);
-  const clock = setInterval(() => { if (game.tick()) update(); }, 250);
+  // The game clock, plus a 10-per-second live feed while an action game runs.
+  const clock = setInterval(() => {
+    if (game.tick()) update();
+    const live = game.liveView();
+    if (!live || stopped) return;
+    events.live?.(live);
+    for (const link of active.values()) link.send({type:"live", d:live});
+  }, 100);
   const limit = setTimeout(() => { if (!ready) events.failed("Room service isn’t responding. Check your internet connection or try Wi-Fi play."); }, 18000);
   return {
     act(msg) { game.act(0, msg); update(); },
@@ -155,6 +164,7 @@ export function phone(events, code, name, avatar) {
             events.status("");
             events.state(msg.state, code);
           }
+          if (msg.type === "live") events.live?.(msg.d);
           if (msg.type === "error") events.error(msg.reason);
           if (msg.type === "rejected" || msg.type === "moved") {
             if (msg.type === "rejected") save("player", null);
@@ -175,6 +185,7 @@ export function phone(events, code, name, avatar) {
       if (!link) throw new Error("Still reconnecting. Try again shortly.");
       link.send({type:"act", ...msg});
     },
+    live(d) { link?.send({type:"live", d}); },
     leave() { link?.send({type:"leave"}); },
     stop() { closed = true; teardown(); }
   };

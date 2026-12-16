@@ -2,11 +2,28 @@
 
 **▶ Play now: [yap-trap.github.io](https://yap-trap.github.io/)**
 
-**How well can you fake your friends?** A party bluffing game for 3–8 players: one big screen (TV, laptop, tablet) and a phone each. No app or account needed — phones join by scanning a QR code.
+**A game show for 3–8 players**: one big screen (TV, laptop, tablet) and a phone each. No app or account needed. Phones join by scanning a QR code.
+
+Each game is one **run**: Yap Trap bluffing rounds mixed with action games in a random order, a shop between stages, and points that carry all the way through.
 
 ![Yap Trap! logo](docs/assets/social.jpg)
 
-## How a round works
+## The run
+
+| Stage | What happens |
+|---|---|
+| **Yap Trap** | The bluffing game below. Everyone gets one turn in the hot seat across the run. |
+| **Sky Hop** | Hold left or right to bounce up through the clouds. Springs launch you, grey clouds crumble, aqua clouds drift. Highest climber wins. |
+| **Road Rush** | Tap to hop forward, swipe to sidestep. Dodge traffic and ride the logs. Farthest wins. |
+| **Big Shush** | Team boss fight. Tap the left or right pad to hit from that side, move away from the side it's about to slam, and freeze when it shushes. Every third of its health, everyone picks an upgrade. |
+
+The TV shows every player's game at once, and phones show the others as ghosts. Action games pay 1200 points for first down to 300 for last; beating the boss pays everyone, plus a share for damage dealt.
+
+**Coins and the shop.** After every stage, players earn coins (more for placing higher, with a boost for last place) and shop for the next stage: Double Down, Peek (cross out a fake), Ham It Up, Springs, Jetpack, Parachute, Helmet, Slow-Mo, Big Leap, Power Glove, Extra Heart and Bounce Back. Items last one stage.
+
+**Runs:** *Short* is 2 Yap Trap stages and 2 random action games. *Full* is 3 of each.
+
+## How a Yap Trap round works
 
 1. **The hot seat.** One player gets a silly question about themselves ("What would I name a pet potato?") and answers it for real, in secret.
 2. **Everyone else bluffs.** The rest of the room writes what they think that person would say.
@@ -20,7 +37,7 @@
 | The hot-seat player loved your bluff | **+200** |
 | Hot seat: someone recognized your real answer | **+100** each |
 
-Everyone takes a turn in the hot seat (or two turns, if you choose). Highest score wins. The final screen also hands out awards for the best faker, the best mind reader and the funniest player.
+Highest score at the end of the run wins. The final screen also hands out awards for the best faker, the best mind reader and the funniest player.
 
 ## Playing
 
@@ -34,14 +51,14 @@ From a terminal on any OS: `npm ci && npm start`, then open `http://localhost:43
 
 ### Room options (captain or host)
 - **Prompts:** Mixed bag, Home turf, Snack attack, Wild ideas or Showtime (120 prompts, no repeats until a deck runs out).
-- **Hot seat:** once or twice per player.
-- **Timer:** Relaxed (100 s to write, 50 s to vote), Speedy (60 s / 30 s) or off.
+- **Run:** Short or Full.
+- **Timer:** Relaxed (100 s to write, 50 s to vote, 45 s to shop), Speedy (60 s / 30 s / 30 s) or off. Action games always run on a clock.
 
 The first phone to join becomes the **captain** and can run the game from the couch. The TV can run it too. Mid-round, the captain can swap the prompt, close writing or voting early, or skip the round.
 
 ### Things that are handled for you
 - **Dropped phones:** reload the page and you get your seat back. If a phone disconnects, the round goes on without waiting for it.
-- **Latecomers:** players can join mid-game. They sit out the current round and get their own turn in the hot seat at the end.
+- **Latecomers:** players can join mid-game. They sit out the current round or game and get a turn in the hot seat in a later Yap Trap stage.
 - **Time's up:** voting starts as soon as there are enough answers, and the TV shows who it's still waiting on.
 
 ## Hosting it for free on GitHub Pages
