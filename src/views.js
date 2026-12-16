@@ -110,11 +110,21 @@ function settings(s) {
 }
 
 function lobby(s,code) {
-  if (s.me) return `<section class="controller lobby-phone">
-    <div class="welcome">${avatar(player(s,s.me).avatar)}<h1>You’re in!</h1></div>
+  if (s.me) {
+    // Your character, and the others you could switch to. Taken ones are locked.
+    const mine = player(s,s.me).avatar, owner = i => s.players.find(p => p.avatar === i);
+    const faces = Array.from({length: MAX}, (_, i) => {
+      const who = owner(i), taken = who && who.id !== s.me && !who.bot;
+      return button("face", avatar(i), `face ${i === mine ? "mine" : ""} ${taken ? "taken" : ""}`,
+        `data-id="${i}" ${taken ? `disabled aria-label="Taken by ${esc(who.name)}"` : `aria-label="${i === mine ? "Your character" : who ? "Swap with " + esc(who.name) : "Switch character"}"`}`);
+    }).join("");
+    return `<section class="controller lobby-phone">
+    <div class="welcome">${avatar(mine)}<h1>You’re in!</h1></div>
+    <div class="face-row" role="group" aria-label="Your character">${faces}</div>
     ${control(s) ? settings(s) : pending("Waiting for "+pname(s,s.captain))}
     ${button("invite",icon("people")+" Invite","text-btn")}
     </section>`;
+  }
   return `<section class="lobby">
     ${invite(code)}
     <div class="guests">

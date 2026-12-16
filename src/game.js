@@ -84,6 +84,11 @@ export class Game {
     check(name.length && name.length <= 14, "Pick a nickname with 1–14 characters.");
     check(!this.players.some(p => key(p.name) === key(name)), "Someone has that name. Pick another!");
     check(Number.isInteger(avatar) && avatar >= 0 && avatar < MAX, "Choose a character.");
+    // Every player's character is their own. A bot gives way to a person;
+    // a person who picked a taken one gets the nearest free one instead.
+    const holder = this.players.find(p => p.avatar === avatar);
+    if (holder?.bot) holder.avatar = this.freeFace(avatar);
+    else if (holder) avatar = this.freeFace(avatar);
     const id = ++this.serial;
     const late = this.phase !== "lobby";
     this.players.push({id, name, avatar, online: true, ...fresh(), late});
@@ -94,6 +99,23 @@ export class Game {
       else if (this.kind === "yap") this.order.push(id);
     }
     return id;
+  }
+
+  // The free character closest after `prefer`, going round the list.
+  freeFace(prefer = 0) {
+    const used = new Set(this.players.map(p => p.avatar));
+    for (let k = 1; k <= MAX; k++) { const a = (prefer + k) % MAX; if (!used.has(a)) return a; }
+    throw new Error("Every character is taken.");
+  }
+
+  // Switch characters in the lobby; never to one another person has.
+  setFace(id, avatar) {
+    check(Number.isInteger(avatar) && avatar >= 0 && avatar < MAX, "Choose a character.");
+    const me = this.player(id), holder = this.players.find(p => p.avatar === avatar);
+    if (holder === me) return;
+    check(!holder || holder.bot, "That character is taken.");
+    if (holder) holder.avatar = me.avatar; // the bot takes your old one
+    me.avatar = avatar;
   }
 
   remove(id) {
@@ -110,7 +132,7 @@ export class Game {
     check(name, "No more bots available.");
     const used = new Set(this.players.map(p => p.avatar));
     const free = [...Array(MAX).keys()].filter(a => !used.has(a));
-    const avatar = free.length ? free[Math.floor(Math.random() * free.length)] : Math.floor(Math.random() * MAX);
+    const avatar = free[Math.floor(Math.random() * free.length)];
     const id = ++this.serial;
     this.players.push({id, name, avatar, online: true, bot: level, ...fresh(), late: false});
     this.brains.greet(this.player(id), this.clock());
@@ -588,6 +610,7 @@ export class Game {
     if (action === "bravo" && this.phase === "vote" && id) return this.bravo(id, value);
     if (action === "buy" && this.phase === "shop" && id) return this.buy(id, value);
     if (action === "ready" && this.phase === "shop" && id) { this.shopped.add(id); return this.settle(); }
+    if (action === "face" && this.phase === "lobby" && id) return this.setFace(id, value);
     check(id === 0 || id === this.captain, "Only the host or captain can do that.");
     if (action === "lobby") return this.lobby();
     switch (this.phase + "/" + action) {

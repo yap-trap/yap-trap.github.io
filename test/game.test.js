@@ -650,3 +650,34 @@ test("typing the hot seat's answer doesn't give it away", () => {
   assert.equal(g.answers.filter(x => x.text.toLowerCase() === "pizza").length, 1);
   assert.ok(g.answers.some(x => x.by === g.star));
 });
+
+test("every player has their own character", () => {
+  let now = 1000;
+  const g = new Game([], () => now);
+  const a = g.add("Ann", 3), b = g.add("Ben", 3); // Ben asked for Ann's
+  assert.equal(g.player(a).avatar, 3);
+  assert.notEqual(g.player(b).avatar, 3);
+  const bot = g.addBot();
+  const botFace = g.player(bot).avatar;
+  const c = g.add("Cat", botFace); // a bot gives way to a person
+  assert.equal(g.player(c).avatar, botFace);
+  assert.notEqual(g.player(bot).avatar, botFace);
+  for (let i = 0; i < 4; i++) g.add("P" + i, 0);
+  const faces = g.players.map(p => p.avatar);
+  assert.equal(new Set(faces).size, faces.length, "no two players share a face");
+});
+
+test("switching characters in the lobby never takes a person's", () => {
+  let now = 1000;
+  const g = new Game([], () => now);
+  const a = g.add("Ann", 0), b = g.add("Ben", 1), bot = g.addBot();
+  const send = (id, value) => g.act(id, {action: "face", value, phase: g.phase, revision: g.revision});
+  assert.throws(() => send(b, 0), /taken/);
+  send(b, 5 === g.player(bot).avatar ? 6 : 5);
+  const botFace = g.player(bot).avatar, old = g.player(a).avatar;
+  send(a, botFace); // swap with the bot
+  assert.equal(g.player(a).avatar, botFace);
+  assert.equal(g.player(bot).avatar, old);
+  const faces = g.players.map(p => p.avatar);
+  assert.equal(new Set(faces).size, faces.length);
+});

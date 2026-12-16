@@ -216,7 +216,13 @@ const events = {
     deadline = next.remaining == null ? null : performance.now() + next.remaining;
     loading = null;
     if (stage === "phone" && location.hash !== "#"+code) setHash(code);
-    if (stage === "phone" && !prior) details = game.players.find(p=>p.id===game.me);
+    if (stage === "phone" && !prior) {
+      const me = game.players.find(p=>p.id===game.me);
+      // Someone already had that character: say so, and point at the picker.
+      if (details && Number.isInteger(details.avatar) && me && me.avatar !== details.avatar)
+        setTimeout(() => toast("That character was taken, so here’s a free one. Tap another to switch."), 400);
+      details = me;
+    }
     // A new submission from another player must not dismiss a mobile keyboard.
     if (!changed && next.phase === "write" && next.me && !next.mine &&
         prior?.captain === next.captain && prior?.overtime === next.overtime && main.querySelector("textarea")) {
@@ -321,6 +327,7 @@ document.addEventListener("click", e => {
     case "bot": return act("bot", "normal");
     case "level": return act("level", id);
     case "kick": return act("kick", id);
+    case "face": return act("face", id);
     case "remove": if (game.players.find(p=>p.id===id)?.bot) return connection.remove(id);
       return ask("Remove player?", "This will remove "+esc(game.players.find(p=>p.id===id).name)+" from the lobby.", "Remove", ()=>connection.remove(id));
     case "close": return ask(game.phase==="vote" ? "Reveal now?" : "Start voting?", "Anyone still thinking will miss this step.", "Continue", ()=>act("close"));

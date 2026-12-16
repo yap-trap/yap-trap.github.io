@@ -1145,3 +1145,12 @@ body[data-view="screen"] .guests > .sub { align-self: center; }
 body[data-view="phone"][data-phase="lobby"] #chatter,
 body[data-view="phone"][data-phase="write"] #chatter,
 body[data-view="phone"][data-phase="vote"] #chatter { display: none; }
+
+/* Phone lobby: pick your character; taken ones are locked. */
+.face-row { display: flex; flex-wrap: wrap; justify-content: center; gap: .4em; }
+.face-row .face { padding: .2em; border-radius: 50%; border: 3px solid transparent; background: rgba(36,13,65,.55); line-height: 0; transition: transform .12s, border-color .12s; }
+.face-row .face .avatar { width: 2.6em; height: 2.6em; }
+.face-row .face.mine { border-color: var(--yellow); background: rgba(255,207,34,.2); transform: scale(1.08); }
+.face-row .face.taken { opacity: .3; filter: grayscale(1); cursor: not-allowed; }
+.face-row .face:not(.taken):not(.mine):active { transform: scale(.92); }
+.face-row { display: grid; grid-template-columns: repeat(4, auto); justify-content: center; gap: .5em .7em; }
