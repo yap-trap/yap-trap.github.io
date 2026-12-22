@@ -1,0 +1,30 @@
+import { C, DEFS, scraps, fit } from "./kit.js"; import { TV } from "./tv.js"; import { Phone } from "./phone.js"; import { screen, phone, get, save } from "./session.js"; import { inviteURL } from "../src/net.js"; import { validCode } from "../src/game.js"; import { wake, mute, muted } from "./sound.js";
+const app = document.getElementById("app"), note = document.getElementById("note"); let tn; const tell = (t, stay) => { clearTimeout(tn); note.textContent = t; note.hidden = !t; if (t && !stay) tn = setTimeout(() => (note.hidden = true), 3200); };
+document.body.insertAdjacentHTML("beforeend", DEFS);
+const size = () => { const e = document.documentElement, w = e.clientWidth, h = innerHeight, r = e.style; r.setProperty("--tv", Math.min(w / 1280, h / 720)); r.setProperty("--ph", Math.min(w / 390, h / 700)); r.setProperty("--logo", Math.min(w - 24, 520) / 520); }; addEventListener("resize", size); size();
+const title = () => `<div class="logo"><div>${scraps("yap trap!", { size: 100, step: 55 })}</div></div>`;
+
+function home(why) {
+  const code = location.hash.slice(1).toUpperCase(), seat = get("seat"), wide = innerWidth > 820; app.className = "page dark home";
+  app.innerHTML = title() + (wide && !validCode(code) ? `<button type="button" class="b big" id="tv"><span>Open the trap on this screen</span></button><p class="small">Then everyone joins with a phone.</p>` : "") + `<form id="join" ${wide && !validCode(code) ? "hidden" : ""}><label>Code on the TV<input name="code" maxlength="5" autocapitalize="characters" autocomplete="off" spellcheck="false" value="${validCode(code) ? code : ""}"></label><label>Your name<input name="who" maxlength="12" autocomplete="off" value=""></label><button class="b big"><span>Let me in</span></button></form>` + (wide || validCode(code) ? "" : `<button type="button" class="b link" id="tv"><span>This is the TV</span></button>`) + (wide && !validCode(code) ? `<button type="button" class="b link" id="asphone"><span>Join as a player instead</span></button>` : "");
+  const f = document.getElementById("join"); f.who.value = seat?.name || get("name") || ""; if (why) tell(why); document.getElementById("tv")?.addEventListener("click", host); document.getElementById("asphone")?.addEventListener("click", (e) => { f.hidden = false; e.currentTarget.remove(); f.code.focus(); });
+  f.onsubmit = (e) => { e.preventDefault(); const c = f.code.value.trim().toUpperCase(), n = f.who.value.trim(); if (!validCode(c)) return tell("The code is five letters, on the TV."); if (!n) return tell("Type your name to join."); save("name", n); join(c, n); };
+  if (!why && validCode(code) && seat?.code === code) join(code, seat.name);
+}
+function join(code, name) {
+  history.replaceState(null, "", "#" + code); app.className = "page dark"; app.innerHTML = `<h1>Getting in…</h1>`; let p, s;
+  const seat = () => (p ??= new Phone(app, { act: (m) => s.act(m), look: (l) => s.look(l), note: tell, photo }));
+  s = phone({ state(v) { seat().update(v); }, look(l) { seat().given(l); }, status: (t) => tell(t, true), error: (t) => { tell(t); if (p) p.sent = false; }, failed(t) { p?.destroy(); s?.stop(); app.replaceWith(app.cloneNode(false)); location.replace(location.pathname + "?" + new URLSearchParams({ why: t }) + "#" + code); } }, code, name);
+}
+let onPic, onBad; const file = document.getElementById("face"); const photo = (ok, bad) => { onPic = ok; onBad = bad; file.click(); };
+file.onchange = () => { const f = file.files[0]; file.value = ""; if (!f) return; const u = URL.createObjectURL(f), im = new Image(); im.onload = () => { const k = Math.min(1, 1400 / Math.max(im.width, im.height)), c = document.createElement("canvas"); c.width = im.width * k; c.height = im.height * k; c.getContext("2d").drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(u); onPic?.(c); }; im.onerror = () => onBad?.(); im.src = u; };
+
+function host() {
+  wake(); mute(get("mute") || false); document.documentElement.requestFullscreen?.().catch(() => {}); navigator.wakeLock?.request("screen").catch(() => {}); app.className = "tvwrap"; app.innerHTML = `<div class="tvstage"></div><div class="bar" role="group" aria-label="Game controls"></div>`; const tv = new TV(app.firstChild), bar = app.lastChild; let v, sig = "";
+  const act = (m) => { try { room.act(m); } catch (e) { tell(e.message); } }; const buttons = () => { const ph = v.phase, n = v.players.length, k = [ph, n < 2, n > 7, muted()].join(); if (k === sig) return; sig = k; const b = (t, d, c = "ghost", a = "") => `<button type="button" class="b ${c}" data-do="${d}" ${a}><span>${t}</span></button>`; bar.innerHTML = b(muted() ? "Sound on" : "Sound off", "mute") + (ph === "lobby" ? b("Add a pretend player", "pretend", "ghost", n > 7 ? "disabled" : "") + (n > 1 ? b("Everybody's here", "start", "") : "") : ph === "end" ? b("Play again", "again", "") : (ph === "reveal" ? "" : b("More time", "more")) + b("Move on", "next")); };
+  const room = screen({ state(x, code) { v = x; tv.update(x, code, inviteURL(code)); app.classList.toggle("busy", !["lobby", "end"].includes(x.phase)); buttons(); }, status: (t) => tell(t, true), failed(t) { room?.stop(); app.className = "page dark"; app.innerHTML = `<h1>${t}</h1>`; } });
+  bar.onclick = (e) => { const d = e.target.closest("[data-do]")?.dataset.do; if (!d) return; if (d === "mute") { mute(!muted()); save("mute", muted() || null); return buttons(); } act({ do: d, stage: v.stage }); };
+  setInterval(() => tv.time(), 200); let hide; addEventListener("mousemove", () => { app.classList.add("moved"); clearTimeout(hide); hide = setTimeout(() => app.classList.remove("moved"), 2500); }); addEventListener("beforeunload", (e) => { if (v && !["lobby", "end"].includes(v.phase)) e.preventDefault(); }); if (new URLSearchParams(location.search).has("test")) window.__room = room;
+}
+addEventListener("hashchange", () => { if (!app.querySelector(".tvstage")) location.reload(); });
+document.fonts.load('40px "Yap Cut"').finally(() => { const why = new URLSearchParams(location.search).get("why"); if (why) history.replaceState(null, "", location.pathname + location.hash); home(why); });

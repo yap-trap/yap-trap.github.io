@@ -24,7 +24,7 @@ function rank({name, address}) {
   return (virtual ? 4 : 0) + (cgnat ? 2 : 0) + (lan ? 0 : 1);
 }
 
-export function createLanServer() {
+export function createLanServer(folder = "./docs") {
   const rooms = new Map();
   const types = {".mp3":"audio/mpeg", ".html":"text/html", ".js":"text/javascript", ".css":"text/css", ".svg":"image/svg+xml",
     ".png":"image/png", ".webp":"image/webp", ".jpg":"image/jpeg", ".webmanifest":"application/manifest+json", ".woff2":"font/woff2", ".txt":"text/plain"};
@@ -34,7 +34,7 @@ export function createLanServer() {
       const file = path === "/" ? "/index.html" : path;
       const mime = types[extname(file)];
       if (!/^\/((assets|voice)\/)?[\w.-]+$/.test(file) || !mime) throw new Error();
-      let data = await readFile(new URL("./docs" + file, import.meta.url));
+      let data = await readFile(new URL(folder + file, import.meta.url));
       if (file === "/index.html" && !process.env.STATIC_PREVIEW) {
         const addr = addresses()[0] || "127.0.0.1";
         data = data.toString().replace("<head>", '<head><meta name="lan" content="' + addr + '">');
@@ -85,7 +85,8 @@ export function createLanServer() {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const port = Number(process.env.PORT || 4310);
-  const server = createLanServer();
+  // --next plays the round being built in next/ instead of the live game in docs/.
+  const server = createLanServer(process.argv.includes("--next") ? "./next/dist" : undefined);
   server.on("error", err => console.error(err.code === "EADDRINUSE" ? "Port in use. Close the other game window first." : err.message));
   server.listen(port, "0.0.0.0", () => {
     console.log("Yap Trap! Leave this window open while you play.");

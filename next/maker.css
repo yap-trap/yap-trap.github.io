@@ -1,0 +1,12 @@
+/* face maker */
+.mk button{font-family:inherit;color:inherit;cursor:pointer}.plain{background:none;border:0;padding:0}
+.way{display:flex;align-items:center;gap:20px;border:0;padding:0 20px;text-align:left;color:#16110f;box-shadow:5px 7px 0 #0b020455}.mk .way{color:#16110f}.way b{font-size:46px;font-weight:400;line-height:.92}.way .art{width:118px;height:150px;flex:none;display:grid;place-items:center}
+.tabs{position:absolute;left:0;top:250px;width:390px;display:grid;grid-template-columns:repeat(5,1fr);background:#16110f}.mk .tabs button{height:42px;border:0;background:none;color:#fffdf6;font-size:23px;padding:3px 0 0}.mk .tabs [aria-pressed=true]{background:#fffdf6;color:#16110f}
+.opts{position:absolute;left:0;top:334px;width:390px;bottom:0;overflow-y:auto;background:#fffdf6;padding:8px 9px 20px;touch-action:pan-y;scrollbar-width:thin}
+.sw{display:grid;grid-template-columns:repeat(8,1fr);gap:0;margin-bottom:6px}.sw button{height:44px;border:0;background:none;padding:4px}.sw button::before{content:"";display:block;height:100%;background:var(--c);clip-path:polygon(4% 6%,97% 0,100% 94%,0 100%);box-shadow:inset 0 0 0 1.5px #0003}.sw [aria-pressed=true]{background:#16110f}
+.gr{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin-bottom:10px}.gr button{border:0;background:#dfe6f7;padding:5px 0;min-height:76px;display:grid;place-items:center;overflow:hidden}.pk .gr button svg{overflow:hidden}.gr [aria-pressed=true]{background:#ffc61a;box-shadow:inset 0 0 0 5px #16110f}
+.pens{position:absolute;left:15px;top:520px;width:360px;margin:0}.pens button{height:42px}.pens [aria-pressed=true]{background:#fffdf6}
+.tools{position:absolute;left:12px;top:636px;width:246px;display:grid;grid-template-columns:repeat(4,1fr);gap:4px}.mk .tools button{height:54px;border:0;background:#4a2c2f;color:#fffdf6;font-size:24px;padding:3px 0 0}.mk .tools [aria-pressed=true]{background:#ffc61a;color:#16110f}
+.mk #zoom{position:absolute;left:30px;top:540px;width:330px;height:44px;accent-color:#ee3420}
+.tell{position:absolute;left:30px;top:250px;width:330px;margin:0;padding:18px 14px 14px;background:#ffc61a;color:#16110f;font-size:32px;text-align:center;z-index:60}
+.sw :disabled{opacity:.22;cursor:default}
