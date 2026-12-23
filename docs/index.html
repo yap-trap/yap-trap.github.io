@@ -1,30 +1,27 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#421495">
-  <meta name="robots" content="noindex, nofollow">
-  <meta name="description" content="A party game of spot-on impressions and shameless bluffs. Get 3–8 friends, one big screen and your phones.">
-  <meta property="og:title" content="Yap Trap! • The family bluffing game">
-  <meta property="og:description" content="How well can you fake your friends? One big screen, a phone each, 3–8 players.">
-  <meta property="og:image" content="./assets/social.jpg">
-  <meta name="twitter:card" content="summary_large_image">
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="mobile-web-app-capable" content="yes">
-  <title>Yap Trap! • The family bluffing game</title>
-  <link rel="icon" href="./assets/icon.png" type="image/png">
-  <link rel="apple-touch-icon" href="./assets/apple-touch-icon.png">
-  <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="preload" href="./assets/lilita-one-400.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="./style.css">
-  <script src="./game.js" defer></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#2b0913">
+<meta name="robots" content="noindex,nofollow">
+<title>Yap Trap</title>
+<meta name="description" content="A lying game for the TV and everybody's phones. 2 to 8 players.">
+<meta property="og:title" content="Yap Trap">
+<meta property="og:description" content="A lying game for the TV and everybody's phones. 2 to 8 players.">
+<meta property="og:image" content="https://yap-trap.github.io/assets/social.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="icon" href="assets/icon.png" type="image/png">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="style.css?v=e4a21ff2">
+<script src="game.js?v=a03def2e" defer></script>
 </head>
 <body>
-  <div class="backdrop" aria-hidden="true"><div class="rays"></div><div class="beam left"></div><div class="beam right"></div></div>
-  <header></header>
-  <main><noscript>Please turn on JavaScript to play Yap Trap!</noscript></main>
-  <div id="notice" role="status"></div>
-  <dialog aria-labelledby="dialog-title"></dialog>
+<main id="app"></main>
+<p id="note" role="status" hidden></p>
+<input type="file" id="face" accept="image/*" hidden>
 </body>
 </html>

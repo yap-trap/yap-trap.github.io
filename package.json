@@ -1,13 +1,13 @@
 {
   "name": "yap-trap",
-  "version": "1.0.0",
-  "description": "A couch party game about impersonating your favorite people.",
+  "version": "2.0.0",
+  "description": "A lying game for the TV and everybody's phones.",
   "private": true,
   "scripts": {
     "start": "node server.js",
-    "build": "node build.js",
-    "test": "node --test test/game.test.js",
-    "test:browser": "node test/browser.js"
+    "build": "node next/build.js --site",
+    "test": "node --test next/round.test.js next/night.test.js",
+    "test:browser": "node next/play.test.js"
   },
   "type": "module",
   "dependencies": {

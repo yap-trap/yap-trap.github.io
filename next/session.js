@@ -7,10 +7,12 @@ const PART = 12000, slices = (l, link) => { const s = JSON.stringify(l), n = Mat
 
 // the slip left over from last time, if that was at least a few hours ago
 const keepsake = () => { const s = get("sealed"); return s && [s.q, s.text, s.name].every((x) => typeof x === "string") && Date.now() - s.at > 3 * 3600e3 ? s : null; };
+// what the family made up on other nights: their own questions, and the rumor that stuck to each person. Only ever kept on this TV.
+const family = () => { const l = get("family"); return Array.isArray(l) ? l.filter((f) => f && typeof f.text === "string" && typeof f.by === "string" && Number.isInteger(f.n)).slice(-60) : []; }, rumors = () => { const l = get("rumors"); return l && typeof l === "object" && !Array.isArray(l) ? Object.fromEntries(Object.entries(l).filter(([, v]) => v && typeof v.ask === "string" && typeof v.text === "string").slice(-30)) : {}; };
 export function screen(events) {
-  const code = newCode(), seen = get("asked"), game = new Night({ recent: Array.isArray(seen) ? seen.filter(Number.isInteger) : [], old: keepsake() }), keys = new Map(), active = new Map(), links = new Set(); let ready = false, stopped = false, stop, retry, kept = null, opened = game.old;
+  const code = newCode(), seen = get("asked"), game = new Night({ recent: Array.isArray(seen) ? seen.filter(Number.isInteger) : [], old: keepsake(), family: family(), rumors: rumors() }), keys = new Map(), active = new Map(), links = new Set(); let ready = false, stopped = false, stop, retry, kept = null, opened = game.old;
   const dress = () => { for (const p of game.players) if (!p.puppet && (p.bot || game.phase !== "lobby")) game.setPuppet(p.id, { k: "build", spec: shuffle() }); };
-  const update = () => { if (stopped) return; dress(); save("asked", game.recent); if (game.phase === "end" && game.sealed !== kept) { kept = game.sealed; save("sealed", kept && { q: kept.q, text: kept.text, name: kept.name, at: kept.at }); } if (opened && !game.old) { opened = null; save("sealed", null); } events.state(game.view(0), code); for (const [id, l] of active) { const p = game.player(id); if (p?.puppet && l.rev !== p.rev) { l.rev = p.rev; slices(p.puppet, l); } l.send({ type: "state", state: game.view(id) }); } };
+  const update = () => { if (stopped) return; dress(); save("asked", game.recent); save("family", game.family.length ? game.family : null); save("rumors", Object.keys(game.rumors).length ? game.rumors : null); if (game.phase === "end" && game.sealed !== kept) { kept = game.sealed; save("sealed", kept && { q: kept.q, text: kept.text, name: kept.name, at: kept.at }); } if (opened && !game.old) { opened = null; save("sealed", null); } events.state(game.view(0), code); for (const [id, l] of active) { const p = game.player(id); if (p?.puppet && l.rev !== p.rev) { l.rev = p.rev; slices(p.puppet, l); } l.send({ type: "state", state: game.view(id) }); } };
   const attach = (link) => {
     if (links.size >= 24) return link.close(); links.add(link); link.last = Date.now(); let id, parts = null;
     link.onclose = () => { links.delete(link); if (!id || active.get(id) !== link || stopped) return; active.delete(id); const p = game.player(id); if (p) p.online = false; game.settle(); update(); };
@@ -40,7 +42,7 @@ export function screen(events) {
 export function phone(events, code, name) {
   const old = get("seat"), key = (old?.code === code && old.key) || secret(); let closed = false, joined = false, link, stop, limit, beat, retry, last = 0, tries = 0, got = [];
   const down = () => { clearTimeout(limit); clearInterval(beat); clearTimeout(retry); if (link) link.onclose = null; stop?.(); link = stop = null; };
-  const lost = (why) => { if (closed || retry) return; down(); if (!joined && tries >= 2) return events.failed(why === "missing" ? "No room with that code. Check the TV." : "Can't reach the TV. Are you on the same Wi-Fi?"); if (joined) events.status("Reconnecting…"); retry = setTimeout(dial, [300, 1000, 2000, 3000][Math.min(tries++, 3)]); };
+  const lost = (why) => { if (closed || retry) return; down(); if (!joined && tries >= 2) return events.failed(why === "missing" ? "No room with that code. Check the TV." : "Can't reach the TV. Try again, or get on the same Wi-Fi."); if (joined) events.status("Reconnecting…"); retry = setTimeout(dial, [300, 1000, 2000, 3000][Math.min(tries++, 3)]); };
   const dial = () => {
     retry = null; limit = setTimeout(lost, joined ? 9000 : 15000);
     stop = connect(code, false, { fail: lost, link(c) {

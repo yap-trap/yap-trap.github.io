@@ -1,8 +1,8 @@
-# Yap Trap: the new game
+# How the game is put together
 
-The rebuilt game, a whole night: make a puppet, Confess, Rumors, Off the Scale, Out of Context, then The Trap. The live game in `docs/` is untouched.
+`node next/build.js` bundles it into `next/dist`, and `--site` also writes the website in `docs/`. To try a change before it goes live, double-click `Try the new round.cmd` one folder up.
 
-**Play it:** double-click `Try the new round.cmd` one folder up, press the big red button, and scan the code with a phone on the same Wi-Fi. Playing alone? Tap "Add a pretend player" a few times.
+Writing questions: ask about something that really happened, keep it plain, and leave the joke to whoever answers. Spare answers should be dull enough to pass for a real one, and fit the sentence.
 
 | File | What it does |
 | --- | --- |

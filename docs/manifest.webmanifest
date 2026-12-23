@@ -1,11 +1,11 @@
 {
-  "name": "Yap Trap!",
+  "name": "Yap Trap",
   "short_name": "Yap Trap",
-  "description": "The family bluffing game for one big screen and everyone's phones.",
+  "description": "A lying game for the TV and everybody's phones.",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#421495",
-  "theme_color": "#421495",
+  "background_color": "#2b0913",
+  "theme_color": "#2b0913",
   "icons": [
     {"src": "./assets/apple-touch-icon.png", "sizes": "180x180", "type": "image/png"},
     {"src": "./assets/icon-512.png", "sizes": "512x512", "type": "image/png"}

@@ -8,7 +8,7 @@ const real = (t) => t.replace(/[^\p{L}\p{N}]/gu, "").length >= 2;
 
 export class Night extends Round {
   constructor(o = {}) { super(o); this.old = o.old || null; this.lines = []; this.fresh(); }
-  fresh() { Object.assign(this, { cast: [], cases: [], wave: 0, b: -1, pins: {}, told: null, scraps: [], o: -1, ooc: null, trap: [], t: -1, tap: null, spots: {}, sealed: null, out: [], from: "" }); }
+  fresh() { Object.assign(this, { cast: [], cases: [], wave: 0, b: -1, pins: {}, told: null, asked: [], scraps: [], o: -1, ooc: null, trap: [], t: -1, tap: null, spots: {}, sealed: null, out: [], from: "" }); }
   // small rooms need more slips each, or there's nothing left for the trap
   get goal() { const n = this.players.length; return n <= 3 ? 5 : n === 4 ? 4 : 3; }
   per(n) { return n === 2 ? 2 : 1; }
@@ -48,7 +48,7 @@ export class Night extends Round {
     const ps = this.here().filter((p) => p.online), T = this.turns.map((t, i) => ({ ...t, i })); if (ps.length < 2) return this.toDeal();
     let best = null; const before = (i) => this.cases.filter((c) => c.turn === i).length;
     for (let k = 0; k < 40; k++) { const used = {}, l = []; let bad = 0; for (const p of this.mix(ps)) { const can = this.mix(T.filter((t) => t.who !== p.id)).sort((a, b) => (used[a.i] || 0) + before(a.i) - (used[b.i] || 0) - before(b.i)), t = can[0] || T[0]; bad += (used[t.i] || 0) + before(t.i); used[t.i] = (used[t.i] || 0) + 1; l.push([p.id, t]); } if (!best || bad < best.bad) best = { bad, l }; }
-    let zones = []; this.b = this.cases.length - 1; for (const [artist, t] of this.mix(best.l)) { if (!zones.length) zones = this.mix([0, 1, 2]); const pin = this.pins[t.i] ?? 50; this.cases.push({ artist, turn: t.i, who: t.who, q: t.q, truth: t.truth, pin, spot: this.spot(pin, zones.pop()), strokes: null, name: "", marks: {}, drafts: {}, ideas: this.mix(QUESTIONS[t.q][2].filter((a) => !(this.turns[t.i].options || []).some((o) => key(o.text) === key(a)))).slice(0, 3) }); }
+    let zones = []; this.b = this.cases.length - 1; for (const [artist, t] of this.mix(best.l)) { if (!zones.length) zones = this.mix([0, 1, 2]); const pin = this.pins[t.i] ?? 50; this.cases.push({ artist, turn: t.i, who: t.who, q: t.q, truth: t.truth, pin, spot: this.spot(pin, zones.pop()), strokes: null, name: "", marks: {}, drafts: {}, ideas: this.mix(this.Q(t.q)[2].filter((a) => !(this.turns[t.i].options || []).some((o) => key(o.text) === key(a)))).slice(0, 3) }); }
     this.wave++; this.clock("sketch", INTRO); this.bots(12, 32, (p) => { const c = this.job(p.id); if (c) { c.name = this.canned(c.q, [c.truth]); c.strokes = doodle(c.name, this.rand); } });
   }
   job(id) { return this.cases.find((c, i) => i > this.b && c.artist === id); }
@@ -76,18 +76,18 @@ export class Night extends Round {
 
   // ---------- Out of Context ----------
   toDeal() {
-    this.o++; if (this.o > 2) return this.score("board"); if (this.o === 1 && this.told && this.players.filter((p) => p.online).length > 2) return this.toFlip(); const tape = this.o === 2, ps = this.players.filter((p) => p.online), all = tape ? TAPES : LINES;
-    let pool = this.lines.length > all.length - 3 ? all : all.filter((x) => !this.lines.includes(x)); if (!pool.length) pool = all; const raw = pool[Math.floor(this.rand() * pool.length)]; this.lines.push(raw);
-    const need = ps.length * 2 + 4; for (let i = 0; this.scraps.filter((s) => !s.used && (!tape || tear(s.text))).length < need && i < 90; i++) { const q = Math.floor(this.rand() * QUESTIONS.length), t = QUESTIONS[q][2][Math.floor(this.rand() * 6)]; if ((!tape || tear(t)) && !this.scraps.some((s) => key(s.text) === key(t))) this.scraps.push({ id: this.scraps.length + 1, text: t, by: [], about: "the trap's own trash", dealt: 0, used: false }); }
-    const x = (this.ooc = { tape, line: raw.replaceAll("{n}", this.mix(ps)[0]?.name || "Somebody"), hands: {}, plays: [], votes: {}, room: ps.map((p) => p.id), done: 0 });
+    this.o++; if (this.o > 2) return this.score("board"); if (this.o === 0 && this.told && this.players.filter((p) => p.online).length > 2) return this.toFlip(); const tape = this.o === 2, ps = this.players.filter((p) => p.online), all = tape ? TAPES : LINES;
+    let pool = this.lines.length > all.length - 3 ? all : all.filter((x) => !this.lines.includes(x)); if (!pool.length) pool = all; const mine = this.asked.shift(), raw = mine?.text || pool[Math.floor(this.rand() * pool.length)]; if (!mine) this.lines.push(raw); // the questions people just made up come first
+    const need = ps.length * 2 + 4; for (let i = 0; this.scraps.filter((s) => !s.used && (!tape || tear(s.text))).length < need && i < 90; i++) { const q = Math.floor(this.rand() * QUESTIONS.length), t = QUESTIONS[q][2][Math.floor(this.rand() * QUESTIONS[q][2].length)]; if ((!tape || tear(t)) && !this.scraps.some((s) => key(s.text) === key(t))) this.scraps.push({ id: this.scraps.length + 1, text: t, by: [], about: "something the game made up", dealt: 0, used: false }); }
+    const x = (this.ooc = { tape, line: raw.replaceAll("{n}", this.mix(ps)[0]?.name || "Somebody"), asker: mine?.by, hands: {}, plays: [], votes: {}, room: ps.map((p) => p.id), done: 0 });
     const deal = (p, n, side) => { const l = this.mix(this.scraps.filter((s) => !s.used && (!tape || tear(s.text)) && (this.duo || !s.by.includes(p.id)))).sort((a, b) => (tape ? !a.by.length - !b.by.length : 0) || a.dealt - b.dealt || !a.by.length - !b.by.length).slice(0, n); for (const s of l) s.dealt++; if (!tape && !this.duo && !l.some((s) => s.fact)) { const f = this.mix(this.scraps.filter((s) => s.fact && !s.used && !s.by.includes(p.id))).sort((a, b) => a.dealt - b.dealt)[0]; if (f) { f.dealt++; l[Math.floor(this.rand() * l.length)] = f; } } return l.map((s) => ({ id: s.id, text: tape ? tear(s.text)[side] : s.text })); };
     if (this.duo) { const h = tape ? { a: deal(ps[0], 4, 0), b: deal(ps[0], 4, 1) } : { a: deal(ps[0], 5) }; for (const p of ps) x.hands[p.id] = h; } else for (const p of ps) x.hands[p.id] = tape ? { a: deal(p, 4, 0), b: deal(p, 4, 1) } : { a: deal(p, 4) };
     x.pile = this.mix(this.scraps.map((s) => s.text)).slice(0, 15); this.clock("deal", this.o ? 1200 : INTRO); if (tape) this.end += 15000; this.bots(6, 16, (p) => { const h = x.hands[p.id], one = (l) => l[Math.floor(this.rand() * l.length)]?.id; if (h) this.lay(p, one(h.a), one(h.b || [])); });
   }
   // Backwards: here's what somebody really wrote. What on earth was the question?
   toFlip() {
-    const f = this.told, ps = this.players.filter((p) => p.online), l = this.mix(LINES.filter((s) => !this.lines.includes(s))), who = () => this.mix(ps.filter((p) => p.id !== f.who))[0]?.name || "Somebody"; this.ooc = { flip: f, line: f.text, hands: {}, ideas: {}, plays: [], votes: {}, room: ps.map((p) => p.id), done: 0, pile: [] };
-    for (const p of ps) this.ooc.ideas[p.id] = [0, 1].map(() => l.pop()).filter(Boolean).map((s) => s.replaceAll("{n}", who())); this.clock("flip", 1200); this.phase = "deal"; this.bots(8, 20, (p) => this.wonder(p, this.ooc.ideas[p.id][0]));
+    const f = this.told, ps = this.players.filter((p) => p.online), l = this.mix(LINES.filter((s) => !this.lines.includes(s))), who = () => this.mix(ps.filter((p) => p.id !== f.who))[0]?.name || "Somebody"; this.ooc = { flip: f, line: f.text, hands: {}, ideas: {}, plays: [], votes: {}, room: ps.map((p) => p.id), done: 0, pile: this.mix(this.scraps.map((s) => s.text).filter((t) => t !== f.text)).slice(0, 15) };
+    for (const p of ps) this.ooc.ideas[p.id] = [0, 1].map(() => l.pop()).filter(Boolean).map((s) => s.replaceAll("{n}", who())); this.clock("flip", INTRO); this.phase = "deal"; this.bots(8, 20, (p) => this.wonder(p, this.ooc.ideas[p.id][0]));
   }
   wonder(p, text) { const x = this.ooc; if (!x.flip || !text || !x.room.includes(p.id)) return; x.plays = x.plays.filter((q) => q.p !== p.id); x.plays.push({ p: p.id, a: text, ids: [], from: [], about: [], votes: [] }); }
   lay(p, a, b) {
@@ -104,7 +104,7 @@ export class Night extends Round {
     const x = this.ooc, gain = (x.gain = {}), give = (id, n) => { const p = this.player(id); if (!p) return; gain[id] = (gain[id] || 0) + n; p.score += n; };
     if (this.duo) { const [m, n] = x.plays; x.same = x.tape ? +(m.ids[0] === n.ids[0]) + +(m.ids[1] === n.ids[1]) : m.ids[0] === n.ids[0] ? 2 : 0; if (x.same) for (const q of x.plays) give(q.p, x.same); x.win = null; return this.show("laugh", 7500); }
     for (const q of x.plays) { q.votes = Object.entries(x.votes).filter(([, v]) => v === q.id).map(([p]) => +p); if (!q.votes.length) continue; give(q.p, q.votes.length); for (const f of q.from) if (f !== q.p) give(f, q.votes.length); const p = this.player(q.p); if (p) p.laughs += q.votes.length; }
-    const top = Math.max(0, ...x.plays.map((q) => q.votes.length)); x.win = top ? this.mix(x.plays.filter((q) => q.votes.length === top))[0].id : null; if (x.flip) { if (top && x.plays[x.win].p !== x.flip.who) give(x.flip.who, top); this.scrap(x.flip.text, [x.flip.who], this.ask(x.flip.q, this.player(x.flip.who)), true); } this.show("laugh", x.flip ? (top ? 10500 : 7000) : x.win === null ? 4000 : x.tape ? 10500 : 9000);
+    const top = Math.max(0, ...x.plays.map((q) => q.votes.length)); x.win = top ? this.mix(x.plays.filter((q) => q.votes.length === top))[0].id : null; if (x.flip) { this.asked = [...x.plays].filter((q) => !x.ideas[q.p]?.includes(q.a)).sort((a, b) => b.votes.length - a.votes.length).map((q) => ({ text: q.a, by: q.p })); if (top && x.plays[x.win].p !== x.flip.who) give(x.flip.who, top); this.scrap(x.flip.text, [x.flip.who], this.ask(x.flip.q, this.player(x.flip.who)), true); } this.show("laugh", x.flip ? (top ? 10500 : 7000) : x.win === null ? 4000 : x.tape ? 10500 : 9000);
   }
 
   // ---------- The Trap ----------
@@ -118,9 +118,10 @@ export class Night extends Round {
     this.t = -1; this.tap = null; if (!this.trap.length) return this.toSnap(); this.show("board", 8600);
   }
   far() { return 3 + 2 * Math.max(0, this.trap.length - 1) + 4; }
+  // no ready-made lies are offered for a question the family wrote: none would fit
   toTell() {
     this.t++; const s = this.trap[this.t]; if (!s) return this.toSnap(); const last = this.t === this.trap.length - 1; this.tap = { ...s, step: last && this.t ? 4 : 2, last: last && this.t > 0, said: null, straight: true, picks: {}, room: this.players.filter((p) => p.id !== s.who).map((p) => p.id), done: 0 };
-    if (!this.telling) return this.toTap(); const a = this.canned(s.q, [s.truth]); this.tap.ideas = [a, this.canned(s.q, [s.truth, a])]; this.clock("tell", 700); const p = this.player(s.who);
+    if (!this.telling) return this.toTap(); const a = s.q >= 1000 ? null : this.canned(s.q, [s.truth]); this.tap.ideas = a ? [a, this.canned(s.q, [s.truth, a])] : []; this.clock("tell", 700); const p = this.player(s.who);
     if (p?.bot) this.plan(p, 3, 7, () => this.tell(p, this.rand() < 0.5 ? null : a)); else if (!p?.online) this.end = this.now() + 1500;
   }
   tell(p, text) { const x = this.tap; if (p.id !== x.who || x.said !== null) return; const t = text == null ? x.truth : tidy(text); if (!real(t)) fail("Write a little more."); x.said = t; x.straight = key(t) === key(x.truth); }
@@ -168,22 +169,22 @@ export class Night extends Round {
   doing(p) { return [...WAIT, ...PICK].includes(this.phase) ? { ok: this.ok(p), n: 0 } : super.doing(p); }
 
   view(id = 0) {
-    const v = super.view(id), tv = id === 0, me = this.player(id), ph = this.phase, some = { name: "somebody" }; v.cast = this.cast.length; v.telling = this.telling; v.duo = this.duo; if (tv) { v.old = !!this.old; v.goal = this.goal; }
+    const v = super.view(id), tv = id === 0, me = this.player(id), ph = this.phase, some = { name: "somebody" }; v.cast = this.cast.length; v.telling = this.telling; v.duo = this.duo; if (tv) { v.old = !!this.old; v.goal = this.goal; v.saved = this.family.length + Object.keys(this.rumors).length; }
     if (ph === "opened" && tv) v.note = this.note;
-    if (ph === "rate" && me) v.rate = this.mine(id).map((t) => ({ turn: t.i, ask: QUESTIONS[t.q][0], text: t.truth, ends: scale(t.q).ends, at: this.pins[t.i] ?? null }));
+    if (ph === "rate" && me) v.rate = this.mine(id).map((t) => ({ turn: t.i, ask: this.Q(t.q)[0], text: t.truth, ends: scale(t.q).ends, at: this.pins[t.i] ?? null }));
     if (ph === "sketch" && me) { const c = this.job(id); if (c) v.sketch = { ...scale(c.q), who: c.who, text: c.truth, pin: c.pin, spot: c.spot, ideas: c.ideas, done: !!c.strokes }; }
     if (["place", "land"].includes(ph)) {
       const c = this.case, s = scale(c.q); v.case = { artist: c.artist, who: c.who, text: c.truth, pin: c.pin, ...s, no: this.b + 1, of: this.duo && this.wave < 2 ? this.cases.length * 2 : this.cases.length }; if (tv) v.case.strokes = c.strokes; if (me && ph === "place") Object.assign(v.case, { can: c.room.includes(id), mark: c.marks[id] ?? null });
       if (ph === "land") Object.assign(v.case, { spot: c.spot, name: c.name, marks: c.marks, best: c.best, gain: c.gain, truthAt: 900 + 160 * Object.keys(c.marks).length, long: 9000 });
     }
     if (["deal", "funny", "laugh"].includes(ph)) {
-      const x = this.ooc, open = ph !== "deal"; v.ooc = { no: this.o + 1, line: x.line, tape: !!x.tape, flip: !!x.flip }; if (x.flip && me && ph === "deal") { v.ooc.ideas = x.ideas[id] || null; v.ooc.wrote = x.plays.find((q) => q.p === id)?.a ?? null; v.ooc.yours = x.flip.who === id; } if (x.flip && ph === "laugh") Object.assign(v.ooc, { real: this.ask(x.flip.q, this.player(x.flip.who)), owner: x.flip.who }); if (tv) v.ooc.pile = x.pile; if (me && ph === "deal") { v.ooc.hand = x.hands[id] || null; v.ooc.mine = x.plays.find((q) => q.p === id)?.ids || null; }
+      const x = this.ooc, open = ph !== "deal"; v.ooc = { no: this.o + 1, line: x.line, tape: !!x.tape, flip: !!x.flip, asker: x.asker || 0 }; if (x.flip && me && ph === "deal") { v.ooc.ideas = x.ideas[id] || null; v.ooc.wrote = x.plays.find((q) => q.p === id)?.a ?? null; v.ooc.yours = x.flip.who === id; } if (x.flip && ph === "laugh") Object.assign(v.ooc, { real: this.ask(x.flip.q, this.player(x.flip.who)), owner: x.flip.who }); if (tv) v.ooc.pile = x.pile; if (me && ph === "deal") { v.ooc.hand = x.hands[id] || null; v.ooc.mine = x.plays.find((q) => q.p === id)?.ids || null; }
       if (open) v.ooc.plays = x.plays.map((q) => ({ id: q.id, a: q.a, b: q.b, ...(me ? { mine: q.p === id } : {}), ...(ph === "laugh" ? { p: q.p, from: q.from, about: q.about, votes: q.votes } : {}) })); if (me && ph === "funny") v.ooc.pick = x.votes[id] ?? null; if (ph === "laugh") Object.assign(v.ooc, { win: x.win, gain: x.gain, same: x.same });
     }
     if (["board", "tell", "tap", "caught", "snap"].includes(ph)) { v.spots = this.spots; v.far = this.far(); }
     if (["tell", "tap", "caught"].includes(ph)) {
       const x = this.tap, show = ph === "caught", self = id === x.who; v.tap = { no: this.t + 1, of: this.trap.length, last: x.last, step: x.step, ask: this.ask(x.q, this.telling ? this.player(x.who) : some), text: ph === "tell" ? null : this.telling ? x.said : x.truth };
-      if (this.telling || self || show) v.tap.who = x.who; if (self && ph === "tell") Object.assign(v.tap, { truth: x.truth, ask: QUESTIONS[x.q][0], ideas: x.ideas, said: x.said }); if (me && ph === "tap") v.tap.pick = x.picks[id] ?? null;
+      if (this.telling || self || show) v.tap.who = x.who; if (self && ph === "tell") Object.assign(v.tap, { truth: x.truth, ask: this.Q(x.q)[0], ideas: x.ideas, said: x.said }); if (me && ph === "tap") v.tap.pick = x.picks[id] ?? null;
       if (show) { Object.assign(v.tap, { truth: x.truth, straight: x.straight, right: x.right, free: x.free, blamed: x.blamed, picks: x.picks }); if (tv) v.tap.before = x.before; }
     }
     if (ph === "snap") v.out = this.out;
