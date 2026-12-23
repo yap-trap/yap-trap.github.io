@@ -11,26 +11,26 @@
 .lt{position:absolute;inset:0;text-align:center;font-weight:400;color:#16110f}
 .wd{rotate:var(--r)}
 /* stop motion: everything moves in a handful of frames */
-.drop{animation:drop .42s steps(6) var(--d) both}@keyframes drop{0%{transform:translateY(-900px) rotate(-16deg)}72%{transform:translateY(12px) rotate(2deg)}100%{transform:none}}
-.slap{animation:slap .26s steps(4) var(--d) both}@keyframes slap{0%{transform:scale(2.6) rotate(18deg);opacity:0}1%{opacity:1}100%{transform:none;opacity:1}}
-.pop{animation:pop .3s steps(4) var(--d) both}@keyframes pop{0%{transform:scale(.2);opacity:0}1%{opacity:1}70%{transform:scale(1.12)}100%{transform:none;opacity:1}}
-.rise{animation:rise .5s steps(6) var(--d) both}@keyframes rise{0%{transform:translateY(520px)}74%{transform:translateY(-16px) rotate(1.5deg)}100%{transform:none}}
-.left{animation:left .42s steps(6) var(--d) both}@keyframes left{0%{transform:translateX(-1300px) rotate(-8deg)}76%{transform:translateX(14px)}100%{transform:none}}
-.right{animation:right .42s steps(6) var(--d) both}@keyframes right{0%{transform:translateX(1300px) rotate(8deg)}76%{transform:translateX(-14px)}100%{transform:none}}
+.drop{animation:drop .42s steps(6) var(--d) both}@keyframes drop{0%{transform:translateY(-900px) rotate(-16deg)}72%{transform:translateY(12px) rotate(2deg)}98%,100%{transform:none}}
+.slap{animation:slap .26s steps(4) var(--d) both}@keyframes slap{0%{transform:scale(2.6) rotate(18deg);opacity:0}1%{opacity:1}98%,100%{transform:none;opacity:1}}
+.pop{animation:pop .3s steps(4) var(--d) both}@keyframes pop{0%{transform:scale(.2);opacity:0}1%{opacity:1}70%{transform:scale(1.12)}98%,100%{transform:none;opacity:1}}
+.rise{animation:rise .5s steps(6) var(--d) both}@keyframes rise{0%{transform:translateY(520px)}74%{transform:translateY(-16px) rotate(1.5deg)}98%,100%{transform:none}}
+.left{animation:left .42s steps(6) var(--d) both}@keyframes left{0%{transform:translateX(-1300px) rotate(-8deg)}76%{transform:translateX(14px)}98%,100%{transform:none}}
+.right{animation:right .42s steps(6) var(--d) both}@keyframes right{0%{transform:translateX(1300px) rotate(8deg)}76%{transform:translateX(-14px)}98%,100%{transform:none}}
 .none{animation:none}
 .fade{animation:fade .01s linear var(--d) both}@keyframes fade{from{opacity:0}to{opacity:1}}
 .boil{animation:boil .66s steps(1) infinite}@keyframes boil{0%{rotate:-.7deg}34%{rotate:.6deg}67%{rotate:-.1deg}}
 .pup .jm{transform:translateY(var(--o))}
 .yap .jm{animation:yap .56s steps(1) infinite}@keyframes yap{0%{transform:translateY(2px)}20%{transform:translateY(30px)}40%{transform:translateY(12px)}60%{transform:translateY(36px)}80%{transform:translateY(6px)}}
 .sweat{animation:sweat .8s steps(4) infinite}@keyframes sweat{from{transform:translateY(-8px)}to{transform:translateY(20px)}}
-.stamp{rotate:var(--r);border:.09em solid;background:#fffdf6;padding:.06em .22em .02em;line-height:1;z-index:8;white-space:nowrap;animation:stamp .24s steps(4) var(--d) both}@keyframes stamp{0%{transform:scale(3.4);opacity:0}1%{opacity:.7}100%{transform:none;opacity:1}}
+.stamp{rotate:var(--r);border:.09em solid;background:#fffdf6;padding:.06em .22em .02em;line-height:1;z-index:8;white-space:nowrap;animation:stamp .24s steps(4) var(--d) both}@keyframes stamp{0%{transform:scale(3.4);opacity:0}1%{opacity:.7}98%,100%{transform:none;opacity:1}}
 .shake{animation:shake .34s steps(1)}@keyframes shake{0%{transform:translate(14px,-10px)}18%{transform:translate(-12px,12px)}36%{transform:translate(10px,8px)}54%{transform:translate(-8px,-6px)}72%{transform:translate(5px,3px)}90%{transform:none}}
 /* jaws */
 .jaws{position:absolute;inset:0;z-index:40;pointer-events:none}
 .jaws svg{position:absolute;left:0}
 .jaws .jaw-top{top:0;transform:translateY(calc(var(--open,-1)*1px));transition:transform .3s steps(5)}
 .jaws .jaw-bot{bottom:0;transform:translateY(calc(var(--openb,1)*1px));transition:transform .3s steps(5)}
-.eaten{animation:eaten .5s steps(6) both!important}@keyframes eaten{0%{transform:none}30%{transform:translateY(-14px) rotate(3deg)}100%{transform:translate(var(--ex,0),var(--ey,760px)) rotate(38deg) scale(.6)}}
+.eaten{animation:eaten .5s steps(6) both!important}@keyframes eaten{0%{transform:none}30%{transform:translateY(-14px) rotate(3deg)}98%,100%{transform:translate(var(--ex,0),var(--ey,760px)) rotate(38deg) scale(.6)}}
 .halfL,.halfR{position:absolute;inset:0}.ripped .halfL{animation:ripL .7s steps(8) both}.ripped .halfR{animation:ripR .7s steps(8) both}
 @keyframes ripL{0%{transform:none}20%{transform:translate(-14px,2px) rotate(-3deg)}100%{transform:translate(-180px,820px) rotate(-46deg)}}@keyframes ripR{0%{transform:none}20%{transform:translate(14px,2px) rotate(3deg)}100%{transform:translate(180px,820px) rotate(46deg)}}
 .go{transition:left .5s steps(6),top .5s steps(6),transform .5s steps(6)}
@@ -41,12 +41,12 @@ button.pp{background:none;border:0;padding:0;font:inherit;color:inherit}
 @media(prefers-reduced-motion:reduce){.pk *{animation-duration:1ms!important;animation-delay:0ms!important;animation-iteration-count:1!important;transition:none!important}}
 .still *{animation-duration:1ms!important;animation-delay:0ms!important}
 .jaws .title{position:absolute;inset:0}
-.feed{animation:feed 1s steps(9) var(--d) both}@keyframes feed{0%{transform:translateY(-120px) scale(.2);opacity:0}1%{opacity:1}30%{transform:translateY(-70px) rotate(-9deg)}100%{transform:translateY(240px) rotate(24deg)}}
+.feed{animation:feed 1s steps(9) var(--d) both}@keyframes feed{0%{transform:translateY(-120px) scale(.2);opacity:0}1%{opacity:1}30%{transform:translateY(-70px) rotate(-9deg)}98%,100%{transform:translateY(240px) rotate(24deg)}}
 .zz{z-index:6}.zt{z-index:30!important}
 .scribble{animation:scr .5s steps(1) var(--d) infinite}@keyframes scr{0%{transform:none}25%{transform:translate(-26px,16px)}50%{transform:translate(8px,34px)}75%{transform:translate(-34px,46px)}}
 .flip{position:absolute;perspective:1600px;transform-style:preserve-3d}.fc{position:absolute;inset:0;backface-visibility:hidden;transition:transform .5s steps(7)}.fc.back{transform:rotateY(180deg)}.over .front{transform:rotateY(-180deg)}.over .back{transform:none}
 .split{position:relative}.split .sr{position:absolute;top:0}.split .sl>*,.split .sr>*{position:absolute}
-.split .sl{animation:sL .6s steps(6) var(--d) both}.split .sr{animation:sR .6s steps(6) var(--d) both}@keyframes sL{to{transform:translate(-16px,6px) rotate(-7deg)}}@keyframes sR{to{transform:translate(34px,-10px) rotate(8deg)}}
+.split .sl{animation:sL .6s steps(6) var(--d) both}.split .sr{animation:sR .6s steps(6) var(--d) both}@keyframes sL{98%,to{transform:translate(-16px,6px) rotate(-7deg)}}@keyframes sR{98%,to{transform:translate(34px,-10px) rotate(8deg)}}
 .fronta{position:absolute;inset:0;z-index:11;pointer-events:none}.upper{position:absolute;left:0;top:0;transition:transform .2s steps(3)}.snapped .upper{transform:translateY(286px)}
 .ts,.wd.zt{z-index:24}.pub>.none{}.stamp{z-index:26}
 #runner{position:absolute;inset:0;z-index:25}#runner .stamp{z-index:27}

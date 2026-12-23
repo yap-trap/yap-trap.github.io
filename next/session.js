@@ -1,14 +1,16 @@
 // Runs a room on the TV and keeps each phone connected to it. Built on the live game's connection code.
 import { connect, local, newCode, secret } from "../src/net.js";
-import { Round } from "./round.js"; import { checkLook, MAXPIC } from "./look.js"; import { shuffle } from "./faces.js";
+import { Night } from "./night.js"; import { checkLook, MAXPIC } from "./look.js"; import { shuffle } from "./faces.js";
 export const get = (k) => { try { return JSON.parse(localStorage.getItem("ytn:" + k)); } catch { return null; } };
 export const save = (k, v) => { try { v == null ? localStorage.removeItem("ytn:" + k) : localStorage.setItem("ytn:" + k, JSON.stringify(v)); } catch { /* private tabs can still play */ } };
 const PART = 12000, slices = (l, link) => { const s = JSON.stringify(l), n = Math.ceil(s.length / PART); for (let i = 0; i < n; i++) link.send({ type: "look", i, n, part: s.slice(i * PART, (i + 1) * PART) }); };
 
+// the slip left over from last time, if that was at least a few hours ago
+const keepsake = () => { const s = get("sealed"); return s && [s.q, s.text, s.name].every((x) => typeof x === "string") && Date.now() - s.at > 3 * 3600e3 ? s : null; };
 export function screen(events) {
-  const code = newCode(), seen = get("asked"), game = new Round({ recent: Array.isArray(seen) ? seen.filter(Number.isInteger) : [] }), keys = new Map(), active = new Map(), links = new Set(); let ready = false, stopped = false, stop, retry;
+  const code = newCode(), seen = get("asked"), game = new Night({ recent: Array.isArray(seen) ? seen.filter(Number.isInteger) : [], old: keepsake() }), keys = new Map(), active = new Map(), links = new Set(); let ready = false, stopped = false, stop, retry, kept = null, opened = game.old;
   const dress = () => { for (const p of game.players) if (!p.puppet && (p.bot || game.phase !== "lobby")) game.setPuppet(p.id, { k: "build", spec: shuffle() }); };
-  const update = () => { if (stopped) return; dress(); save("asked", game.recent); events.state(game.view(0), code); for (const [id, l] of active) { const p = game.player(id); if (p?.puppet && l.rev !== p.rev) { l.rev = p.rev; slices(p.puppet, l); } l.send({ type: "state", state: game.view(id) }); } };
+  const update = () => { if (stopped) return; dress(); save("asked", game.recent); if (game.phase === "end" && game.sealed !== kept) { kept = game.sealed; save("sealed", kept && { q: kept.q, text: kept.text, name: kept.name, at: kept.at }); } if (opened && !game.old) { opened = null; save("sealed", null); } events.state(game.view(0), code); for (const [id, l] of active) { const p = game.player(id); if (p?.puppet && l.rev !== p.rev) { l.rev = p.rev; slices(p.puppet, l); } l.send({ type: "state", state: game.view(id) }); } };
   const attach = (link) => {
     if (links.size >= 24) return link.close(); links.add(link); link.last = Date.now(); let id, parts = null;
     link.onclose = () => { links.delete(link); if (!id || active.get(id) !== link || stopped) return; active.delete(id); const p = game.player(id); if (p) p.online = false; game.settle(); update(); };
