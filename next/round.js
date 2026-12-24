@@ -28,7 +28,7 @@ export class Round {
   // ---- questions
   nextQ(k = "story") {
     if (!this.decks[k]?.length) { const all = this.mix(QUESTIONS.map((_, i) => i).filter((i) => kind(i) === k)); this.decks[k] = [...all.filter((i) => !this.recent.includes(i)), ...this.recent.filter((i) => all.includes(i))]; }
-    const q = this.decks[k].shift(); this.recent = [...this.recent.filter((x) => x !== q), q].slice(-60); return q;
+    const q = this.decks[k].shift(); this.recent = [...this.recent.filter((x) => x !== q), q]; return q; // the whole list is remembered, so nothing repeats until everything has been asked, and then the oldest comes back first
   }
   // questions the family wrote themselves are numbered from 1000. They go to people who didn't write them, least asked first.
   Q(q) { const f = this.family[q - 1000]; return f ? [f.text, f.text, []] : QUESTIONS[q]; }
