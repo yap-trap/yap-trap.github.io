@@ -1,13 +1,22 @@
-// Paper noises made on the spot, so there are no sound files to load. No voices yet; those come last.
-let ac, out, noise, on = true;
-export const muted = () => !on; export const mute = (m) => { on = !m; if (out) out.gain.value = on ? 0.5 : 0; };
-export function wake() { try { if (!ac) { ac = new (window.AudioContext || window.webkitAudioContext)(); out = ac.createGain(); out.gain.value = on ? 0.5 : 0; out.connect(ac.destination); noise = ac.createBuffer(1, ac.sampleRate, ac.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; } if (ac.state === "suspended") ac.resume(); } catch { /* silent is fine */ } }
-const hiss = (t, len, f0, f1, v, q = 1.2) => { const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = noise; s.loop = true; f.type = "bandpass"; f.Q.value = q; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + len); g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.001, t + len); s.connect(f).connect(g).connect(out); s.start(t, Math.random() * 0.5); s.stop(t + len); };
-const tone = (t, len, f0, f1, v, type = "sine") => { const o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + len); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(v, t + 0.008); g.gain.exponentialRampToValueAtTime(0.001, t + len); o.connect(g).connect(out); o.start(t); o.stop(t + len + 0.02); };
-const S = {
-  pop: (t) => { tone(t, 0.09, 420, 780, 0.35); hiss(t, 0.05, 2400, 1200, 0.2); }, slap: (t) => { hiss(t, 0.07, 1800, 500, 0.7); tone(t, 0.1, 170, 70, 0.5); }, thud: (t) => { tone(t, 0.26, 130, 42, 1); hiss(t, 0.09, 700, 180, 0.7); },
-  rip: (t) => { for (let i = 0; i < 9; i++) hiss(t + i * 0.034, 0.05, 1400 + i * 420, 2600 + i * 380, 0.5 + Math.random() * 0.4, 0.8); }, chomp: (t) => { S.thud(t); hiss(t + 0.02, 0.12, 3200, 900, 0.6); tone(t, 0.12, 900, 300, 0.12, "square"); },
-  tick: (t) => { tone(t, 0.04, 1300, 900, 0.16, "square"); }, swish: (t) => hiss(t, 0.16, 500, 2600, 0.28), yes: (t) => [523, 659, 784].forEach((f, i) => tone(t + i * 0.09, 0.16, f, f * 1.01, 0.22, "triangle")), no: (t) => [220, 174].forEach((f, i) => tone(t + i * 0.15, 0.2, f, f * 0.94, 0.22, "sawtooth")),
-  yap: (t) => { for (let i = 0; i < 7; i++) { const f = 190 + Math.random() * 190; tone(t + i * 0.095, 0.08, f, f * (Math.random() > 0.5 ? 1.35 : 0.75), 0.2, "square"); } }, win: (t) => [392, 392, 392, 523, 466, 523, 659, 784].forEach((f, i) => tone(t + [0, 0.12, 0.24, 0.36, 0.56, 0.68, 0.8, 1.0][i], i === 7 ? 0.7 : 0.16, f, f * 1.005, 0.2, "sawtooth")),
-};
-export const play = (n, wait = 0) => { if (!ac || !on || ac.state !== "running") return; try { S[n](ac.currentTime + 0.01 + wait / 1000); } catch { /* skip it */ } };
+// The big screen's sound: effects on one side, music on the other, each with its own switch. The music ducks under the big moments.
+import { kit } from "./instruments.js"; import { E } from "./effects.js"; import { Band, WHERE } from "./music.js"; import { PICKS } from "./picks.js";
+let ac, all, fx, song, dip, band, on = true, tunes = true, clips, part = null, level = 1;
+const SONG = 0.55, BIG = { thud: 0.7, chomp: 0.7, win: 2.4, yes: 0.9, no: 1, yap: 1.1, rip: 0.5 }, slide = (g, v, s = 0.12) => g && g.gain.setTargetAtTime(v, ac.currentTime, s);
+export const muted = () => !on, quiet = () => !tunes; export const mute = (m) => { on = !m; slide(all, on ? 0.8 : 0, 0.03); go(); }; export const hush = (m) => { tunes = !m; go(); };
+export function wake() {
+  try {
+    if (!ac) {
+      ac = new (window.AudioContext || window.webkitAudioContext)(); const top = ac.createDynamicsCompressor(); top.threshold.value = -12; top.ratio.value = 6; top.attack.value = 0.003; top.release.value = 0.16; top.connect(ac.destination); all = ac.createGain(); all.gain.value = on ? 0.8 : 0; all.connect(top); fx = kit(ac, all);
+      song = ac.createGain(); song.gain.value = SONG; dip = ac.createGain(); dip.connect(song).connect(all); const k = kit(ac, dip); band = new Band(ac, () => { const vol = ac.createGain(); vol.connect(dip); return { ...k, out: vol, vol }; }); setInterval(beat, 90); go();
+      if (PICKS) fetch(PICKS.file).then((r) => r.arrayBuffer()).then((b) => ac.decodeAudioData(b)).then((b) => (clips = b)).catch(() => { /* the built-in ones do */ });
+    }
+    if (ac.state === "suspended") ac.resume();
+  } catch { /* silent is fine */ }
+}
+const beat = () => { if (ac.state === "running") band.tick(document.hidden ? 1.4 : 0.35); };
+const go = () => { if (band) band.want(on && tunes ? part : null); };
+// Which screen we are on. When the paper jaws bite, the music stops with them and the next tune starts once they open.
+let later; export function scene(phase, wait = 0) { const [p, l] = WHERE[phase]; clearTimeout(later); if (wait && p !== part) { part = null; go(); later = setTimeout(() => scene(phase), wait); return; } part = p; level = l; if (song) slide(song, SONG * level, 0.35); go(); }
+// a recorded one: a different take each time, at a slightly different pitch, with a little of the room on it
+let last = {}; const clip = (c, n, t) => { let i = Math.floor(Math.random() * c.takes.length); if (i === last[n]) i = (i + 1) % c.takes.length; last[n] = i; const [at, len] = c.takes[i], s = ac.createBufferSource(), g = ac.createGain(), w = ac.createGain(); s.buffer = clips; s.playbackRate.value = 1 + (Math.random() * 2 - 1) * c.vary; w.gain.value = 0.18; s.connect(g); g.connect(fx.out); g.connect(w).connect(fx.room); s.start(t, at, len); };
+export const play = (n, wait = 0) => { if (!ac || !on || ac.state !== "running") return; try { const t = ac.currentTime + 0.01 + wait / 1000; const c = clips && PICKS.cues[n]; if (c) clip(c, n, t); if (!c || c.with) E[n](fx, t); if (BIG[n]) { dip.gain.setTargetAtTime(0.4, t, 0.03); dip.gain.setTargetAtTime(1, t + BIG[n], 0.3); } } catch { /* skip it */ } };

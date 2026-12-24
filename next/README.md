@@ -16,6 +16,8 @@ Writing questions: ask about something that really happened, keep it plain, and 
 | `phone.js`, `phone-night.js` | The phones: first half, second half and the drawing pad |
 | `app.js` | Starts whichever screen is needed |
 | `maker.js`, `faces.js`, `snip.js`, `look.js` | Making a puppet from a selfie, paper pieces or a drawing |
-| `kit.js`, `sound.js`, `*.css` | Paper look and noises |
+| `kit.js`, `*.css` | Paper look |
+| `music.js`, `instruments.js` | The music, played live: one tune for each part of the night |
+| `sound.js`, `effects.js`, `picks.js` | Noises. The recorded ones are cut into `assets/sounds.mp3` by `pick.mjs`; `effects.js` stands in if that file can't load |
 
 Checks: `node --test next/round.test.js next/night.test.js` for the rules. `node next/play.test.js "" family` (or `solo`, `pair`, `trio`, `eight`) plays a night in Edge with simulated phones; add `1` or `2` for just half of it. Each half takes one to two and a half minutes. Run at most two at once.

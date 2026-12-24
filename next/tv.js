@@ -1,6 +1,6 @@
 // What the big screen shows. It redraws only when the scene changes, so animations are never cut off by someone else's tap.
 import { C, DEFS, paper, word, scraps, stamp, jaw, fit, snip, pts, blob, rng } from "./kit.js";
-import { face } from "./faces.js"; import { cutout, rebuild } from "./snip.js"; import { play } from "./sound.js"; import QR from "qrcode-generator";
+import { face } from "./faces.js"; import { cutout, rebuild } from "./snip.js"; import { play, scene } from "./sound.js"; import QR from "qrcode-generator";
 export const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 export const at = (x, y, html, cls = "", style = "") => `<div class="pub ${cls}" style="left:${x}px;top:${y}px;${style}">${html}</div>`;
 export const shape = (a, c) => `<svg class="pub" style="left:0;top:0" width="1280" height="720" viewBox="0 0 1280 720"><path d="${pts(a)}" fill="${c}"/></svg>`;
@@ -41,7 +41,7 @@ export class TV {
   update(v, code, url) {
     const was = this.v; this.v = v; this.code = code; this.url = url; const key = v.phase + "/" + v.stage; this.due = v.left ? Date.now() + v.left : 0;
     if (key === this.key) return this.patch(was); const from = this.key.split("/")[0]; this.key = key; this.clear();
-    const S = PHASE[v.phase], chomp = from && PHASE[from].g !== S.g && S.t && !this.calm; this.clk.hidden = true;
+    const S = PHASE[v.phase], chomp = from && PHASE[from].g !== S.g && S.t && !this.calm; this.clk.hidden = true; scene(v.phase, chomp ? 2000 : 0);
     const go = () => { this.title.innerHTML = ""; this.pk.style.background = S.bg; this.scene.className = "scene"; this.scene.innerHTML = this[v.phase](); fit(this.scene); this.setJaws(S.jaw); this.clk.hidden = !S.clock; if (S.clock) Object.assign(this.clk.style, { left: S.clock[0] + "px", top: S.clock[1] + "px" }); this.sec = -1; this.time(); this.act?.[v.phase]?.call(this); };
     if (!chomp) return go(); this.setJaws("shut"); this.at(260, () => { play("chomp"); this.bump(); }); this.at(420, () => { const t = S.t, s = Math.min(210, 1120 / (t.length * 0.53)); this.title.innerHTML = scraps(t, { x: (1280 - t.length * 0.53 * s) / 2, y: 360 - s * 0.6, size: s, step: 38 }); [...t].forEach((_, i) => i % 2 || play("slap", i * 38)); }); this.at(2000, go);
   }
@@ -73,7 +73,7 @@ export class TV {
       const s = sig(p) + r.s; if (this.known.get(p.id) !== s) { const fresh = p.has && !(this.known.get(p.id + "h")); this.known.set(p.id, s); this.known.set(p.id + "h", p.has); if (fresh) play("yap"); if (fresh && p.rumor && !p.bot) { this.news.push(p); this.at(1400, () => this.gossip()); } e.innerHTML = this.pup(p.id, 0, 596 - r.s * 1.2, r.s, { yap: fresh, ent: fresh ? "slap" : "none" }) + this.tag(p.id, r.s / 2 - Math.min(84, r.w / 2 - 3), 594, { w: Math.min(168, r.w - 6), r: [-4, 2, -2, 3][i % 4], ent: "none", c: p.has ? C.white : "#d8c9c4" }); if (fresh) this.at(2200, () => { const u = e.querySelector(".pup"); u?.classList.remove("yap"); }); fit(e); } });
   }
   // ---- writing
-  crew(o = {}) { const ps = this.v.players, r = this.row(ps.length); return ps.map((p, i) => `<div data-who="${p.id}" class="${p.online ? "" : "off"}">${this.pup(p.id, r.x(i), o.y - r.s * 1.29 + (o.jog ? [0, 14][i % 2] : 0), r.s, { d: 200 + i * 80, look: o.look || [0, 8], mood: o.mood, z: 2 })}</div>`).join("") + ps.map((p, i) => `<div class="pub zt" data-ok="${p.id}" style="left:${r.x(i) + r.s * 0.2}px;top:${o.y - r.s * 0.5}px">${p.ok ? stamp("done", { x: 0, y: 0, size: Math.min(52, 330 / ps.length), r: -8 }) : ""}</div>`).join(""); }
+  crew(o = {}) { const ps = this.v.players, r = this.row(ps.length); return ps.map((p, i) => `<div data-who="${p.id}" class="${p.online ? "" : "off"}">${this.pup(p.id, r.x(i), o.y - r.s * 1.29 + (o.jog ? [0, 14][i % 2] : 0), r.s, { d: 200 + i * 80, look: o.look || [[3, 1], [-4, 1], [0, 0], [5, 0], [-2, 2]][i % 5], mood: o.mood, z: 2 })}</div>`).join("") + ps.map((p, i) => `<div class="pub zt" data-ok="${p.id}" style="left:${r.x(i) + r.s * 0.2}px;top:${o.y - r.s * 0.5}px">${p.ok ? stamp("done", { x: 0, y: 0, size: Math.min(52, 330 / ps.length), r: -8 }) : ""}</div>`).join(""); }
   confess() { return shape([[0, 0], [1280, 0], [1280, 250], [0, 330]], "#ffd95c") + word("Tell the truth", { x: 60, y: 74, size: 112, r: -1.5, d: 150 }) + this.crew({ y: 556 }); }
   write() { const ps = this.v.players, r = this.row(ps.length); return shape([[0, 420], [1280, 330], [1280, 720], [0, 720]], "#1636c9") + word("Lie about each other", { x: 60, y: 74, size: 122, c: C.white, r: -1.2, d: 150 }) + this.crew({ y: 636, mood: "sly", look: [7, 1], jog: 1 }) + ps.map((p, i) => paper("", { x: r.x(i) + r.s / 2 - 76, y: 578 + (i % 2) * 14, w: 152, h: 96, r: [-6, 4, -3, 6][i % 4], ent: "rise", d: 600 + i * 80, cls: "zz", extra: `<svg data-n="${p.id}" style="position:absolute;inset:0" width="152" height="96">${Array.from({ length: p.n }, (_, k) => `<path d="M20 ${28 + k * 17}L${96 + ((k * 31) % 34)} ${25 + k * 17}" stroke="#16110f" stroke-width="6" opacity=".55"/>`).join("")}</svg>` })).join(""); }
   // ---- one person's question
