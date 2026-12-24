@@ -1,6 +1,6 @@
 // The big screen for the rest of the night: Off the Scale, Out of Context, The Trap, and who got out.
 import { C, paper, word, scraps, stamp, teethRow, fit, snip, pts, rng } from "./kit.js";
-import { TV, esc, at, shape, plus, rip } from "./tv.js"; import { inkSVG } from "./ink.js"; import { tear } from "./prompts.js"; import { play } from "./sound.js";
+import { TV, esc, at, shape, plus, rip } from "./tv.js"; import { inkSVG } from "./ink.js"; import { tear } from "./prompts.js"; import { play, knows } from "./sound.js";
 const cap = (s) => s[0].toUpperCase() + s.slice(1), wide = (t, max, w) => Math.min(max, w / (t.length * 0.55)), list = (a) => (a.length < 3 ? a.join(" and ") : a.slice(0, -1).join(", ") + " and " + a.at(-1)), day = (ms) => new Date(ms).toLocaleDateString(undefined, { day: "numeric", month: "long" });
 // two torn halves with tape over the join
 export const taped = (a, b, { x = 0, y = 0, w, h, r = 0, size = 44, d = 0, cls = "", c1 = C.white, c2 = C.white, ent = "drop" }) => { const wa = Math.max(0.36, Math.min(0.64, a.length / (a.length + b.length))) * w; return `<div class="pub ${ent} ${cls}" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px;--d:${d}ms"><div style="position:absolute;inset:0;rotate:${r}deg">${paper(esc(a), { x: 0, y: 4, w: wa + 12, h, tear: "r", ent: "none", size, c: c1, pad: 18, seed: a.length * 5 })}${paper(esc(b), { x: wa - 8, y: -5, w: w - wa + 8, h, tear: "l", ent: "none", size, c: c2, pad: 18, r: 1.4, seed: b.length * 7 })}<div class="tape" style="left:${wa - 34}px;top:${h * 0.02 - 8}px;width:68px;height:26px;rotate:-5deg"></div><div class="tape" style="left:${wa - 30}px;top:${h * 0.9 - 8}px;width:62px;height:24px;rotate:4deg"></div></div></div>`; };
@@ -86,6 +86,7 @@ Object.assign(TV.prototype.act, {
     const c = this.v.case, ids = Object.keys(c.marks).map(Number).sort((a, b) => c.marks[a] - c.marks[b]), up = {}, rows = []; // heads that would cover each other stand on higher rows
     for (const id of ids) { let r = 0; const x = on(c.marks[id]); while (rows[r] !== undefined && x - rows[r] < 84) r++; rows[r] = x; up[id] = r * 72; }
     ids.forEach((id, i) => this.at(500 + i * 160, () => { play("pop"); this.add(this.stand(id, c.marks[id], { w: 88, up: up[id], z: 9 - up[id] / 72, ent: "drop" })); }));
+    this.at(c.truthAt + 3300, () => { const g = Math.max(0, ...ids.map((id) => c.gain[id] || 0)); if (g) this.speak(ids.filter((id) => c.gain[id] === g)); });
     const T = c.truthAt, X = on(c.spot), zone = (w, col, h) => { const a = Math.max(RX - 50, X - (w / 100) * RW), b = Math.min(RX + RW + 50, X + (w / 100) * RW); return at(a, RY + 33 - h / 2, `<svg width="${b - a}" height="${h}"><path d="${snip(b - a, h, w, 0.6)}" fill="${col}"/></svg>`, "none", "z-index:2"); };
     this.at(T, () => { play("thud"); this.bump(); this.scene.insertAdjacentHTML("beforeend", `<div class="pub slap" style="left:0;top:0;width:1280px;height:720px;z-index:2;transform-origin:${X}px ${RY + 33}px">${zone(22, C.mint, 58)}${zone(12, C.yellow, 58)}${zone(5, C.red, 58)}</div>`); this.add(word("here!", { x: X - 60, y: RY + 12, w: 120, size: 44, c: C.white, align: "center", ent: "slap", cls: "zt" })); });
     const o = esc(this.P(c.who).name), says = c.spot > c.pin ? `${cap(c.how[1])} than ${o}'s!` : `Not as ${c.how[0]} as ${o}'s!`; this.at(T + 450, () => this.add(stamp(says, { x: 590, y: 336, size: wide(says, 74, 600), r: -2 })));
@@ -95,16 +96,17 @@ Object.assign(TV.prototype.act, {
   deal() { if (this.v.ooc.tape) [0, 1, 2].forEach((i) => play("rip", 1500 + i * 420)); else play("swish", 100); },
   laugh() {
     const x = this.v.ooc; if (this.v.duo) return this.at(1500, () => { play(x.same ? "yes" : "no"); this.bump(); this.add(stamp(x.same > 1 ? "same!" : x.same ? "half the same" : "nope", { x: 470, y: 420, size: 110, r: -6 }) + (x.same ? plus(x.same, 580, 560, { d: 300, z: 28 }) : "")); });
-    if (x.flip) { play(x.win === null ? "no" : "yes", x.win === null ? 300 : 1300); return this.at(x.win === null ? 1500 : 3400, () => { play("thud"); play("yap", 500); this.add(this.late); this.bump(); }); }
-    if (x.win === null) return play("no", 400); play("yes", 1300); const flip = this.scene.querySelector(".flip"), t = flip ? 3300 : 2600; if (flip) this.at(t, () => { flip.classList.add("over"); play("swish"); }); this.at(t + 700, () => { if (!this.late) return; play("yap", 200); this.add(this.late); this.bump(); });
+    const w = x.plays?.find((p) => p.id === x.win); let said = 0; if (w?.p) this.at(2000, () => (said = this.speak([w.p])));
+    if (x.flip) { play(x.win === null ? "no" : "yes", x.win === null ? 300 : 1300); return this.at(x.win === null ? 1500 : 3400, () => { play("thud"); said || play("yap", 500); this.add(this.late); this.bump(); }); }
+    if (x.win === null) return play("no", 400); play("yes", 1300); const flip = this.scene.querySelector(".flip"), t = flip ? 3300 : 2600; if (flip) this.at(t, () => { flip.classList.add("over"); play("swish"); }); this.at(t + 700, () => { if (!this.late) return; said || play("yap", 200); this.add(this.late); this.bump(); });
   },
   board() { play("chomp", 100); },
   caught() {
     const t = this.v.tap, who = this.P(t.who), lie = this.v.telling && !t.straight; this.at(500, () => { play("thud"); this.bump(); this.add(this.v.telling ? paper(t.straight ? "true!" : "lie!", { x: 520, y: 214, w: 360, h: 128, r: -6, c: t.straight ? C.mint : C.pink, size: 112, ent: "slap", cls: "zt", pad: 10, sh: 9 }) + (lie ? paper(`<span style="font-size:.6em">really</span><span>${esc(t.truth)}</span>`, { x: 70, y: 262, w: 450, h: 110, r: 1.5, size: 56, d: 700, ent: "slap", cls: "zt", c: C.yellow }) : "") : paper(esc(who.name) + "!", { x: 500, y: 214, w: 400, h: 128, r: -6, c: who.color, size: 112, ent: "slap", cls: "zt", pad: 10, sh: 9 })); });
     this.at(1500, () => { const n = t.right.length, s = t.free ? `${who.name} got away` : n ? `${n} got it` : ""; if (s) this.add(paper(esc(s), { x: 90, y: lie ? 372 : 276, w: 330, h: 66, r: -2, size: 44, ent: "slap", cls: "zt", pad: 8 })); if (t.blamed) this.add(paper(`blamed ${esc(this.P(t.blamed).name)}`, { x: 560, y: 336, w: 280, h: 58, r: 2, size: 38, d: 300, ent: "slap", cls: "zt", pad: 8 })); });
-    this.at(3300, () => { this.hop(this.v.spots); play(t.right.length || t.free ? "yes" : "no"); });
+    this.at(3300, () => { this.hop(this.v.spots); play(t.right.length || t.free ? "yes" : "no"); }); this.at(4000, () => this.speak(t.right.length ? t.right : t.free ? [t.who] : []));
   },
   snap() { const o = this.v.out; this.at(900, () => this.hop(Object.fromEntries(o.map((id, i) => [id, [1060 + (i % 2) * 70 - (o.length > 2 ? 30 : 0), 520 - i * (o.length > 3 ? 56 : 90)]])))); this.at(2300, () => { this.scene.classList.add("snapped"); setTimeout(() => { this.bump(); play("chomp"); }, 130); }); this.at(2550, () => this.add(`<div class="pub" style="z-index:34">${scraps("snap!", { x: 250, y: 196, size: 230, step: 20 })}</div>`)); },
-  end() { play("win", 300); this.v.end.best.liar.ids.length && [0, 1, 2, 3].forEach((i) => play("slap", 1800 + i * 700)); },
+  end() { play("win", 300); let t = 2300; for (const id of this.v.end.top) if (knows(id)) { const w = t; this.at(w, () => this.speak([id], { always: true })); t += 3000; } this.v.end.best.liar.ids.length && [0, 1, 2, 3].forEach((i) => play("slap", 1800 + i * 700)); },
 });
 export { TV };

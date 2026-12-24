@@ -158,7 +158,7 @@ export class Round {
   // What one screen may know. Nobody's phone gets an answer it shouldn't have.
   view(id = 0) {
     const tv = id === 0, me = this.player(id), t = this.turn, v = { phase: this.phase, stage: this.stage, left: this.end ? this.end - this.now() : 0, captain: this.captain, me: id, at: this.at, of: this.turns.length,
-      players: this.players.map((p) => ({ id: p.id, name: p.name, color: p.color, bot: p.bot, online: p.online, rev: p.rev, has: !!p.puppet, rumor: p.rumor, asked: p.asked, ...(this.scored() || tv ? { score: p.score } : {}), ...this.doing(p) })) };
+      players: this.players.map((p) => ({ id: p.id, name: p.name, color: p.color, bot: p.bot, online: p.online, rev: p.rev, has: !!p.puppet, rumor: p.rumor, asked: p.asked, said: !!p.said, ...(this.scored() || tv ? { score: p.score } : {}), ...this.doing(p) })) };
     if (tv) v.puppets = Object.fromEntries(this.players.map((p) => [p.id, p.puppet]));
     if (me && this.phase === "confess") Object.assign(v, { q: me.q, ask: this.Q(me.q)[0], asker: this.asker(me.q), count: me.slips.length, goal: this.goal, resting: this.confessed(me) });
     if (me && this.phase === "write") { const own = this.task(me), k = own || this.help(me); if (k) { const x = this.turns[k.turn]; v.task = { turn: k.turn, key: me.tasks.filter((z) => z.text).length + "-" + k.turn + "-" + me.helps, self: !!own && !!k.self, who: x.who, ask: own && k.self ? this.Q(x.q)[0] : this.ask(x.q, this.player(x.who)), n: me.tasks.filter((z) => z.text).length + 1, of: me.tasks.length, help: own ? 0 : this.owner(k).id }; } v.covered = me.tasks.filter((z) => z.ghost).map((z) => z.ghost); }

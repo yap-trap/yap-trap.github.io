@@ -14,10 +14,12 @@ Writing questions: ask about something that really happened, keep it plain, and 
 | `session.js` | Connects the TV and the phones |
 | `tv.js`, `tv-night.js` | The TV: first half, second half |
 | `phone.js`, `phone-night.js` | The phones: first half, second half and the drawing pad |
+| `phone-say.js`, `voice.js` | Catchphrases: recorded and tidied on the phone, sent only to the TV, gone when the TV's page closes. Phones only allow the microphone on https (or localhost), so the button hides anywhere else |
 | `app.js` | Starts whichever screen is needed |
 | `maker.js`, `faces.js`, `snip.js`, `look.js` | Making a puppet from a selfie, paper pieces or a drawing |
 | `kit.js`, `*.css` | Paper look |
-| `music.js`, `instruments.js` | The music, played live: one tune for each part of the night |
+| `records.js`, `tunes.js`, `assets/tune-*.mp3` | The music: one recorded tune for each part of the night |
+| `music.js`, `instruments.js` | Which tune goes with which screen, and a built-in band that plays them if a recording won't load |
 | `sound.js`, `effects.js`, `picks.js` | Noises. The recorded ones are cut into `assets/sounds.mp3` by `pick.mjs`; `effects.js` stands in if that file can't load |
 
 Checks: `node --test next/round.test.js next/night.test.js` for the rules. `node next/play.test.js "" family` (or `solo`, `pair`, `trio`, `eight`) plays a night in Edge with simulated phones; add `1` or `2` for just half of it. Each half takes one to two and a half minutes. Run at most two at once.

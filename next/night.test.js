@@ -63,3 +63,13 @@ test("every screen has a tune, every bar adds up, and every noise exists", async
   for (const m of all.matchAll(/play\("(\w+)"/g)) assert.ok(E[m[1]], "no noise called " + m[1]);
   for (const [n, p] of Object.entries(PARTS)) { for (const t of p.tunes) { assert.equal(t.length, p.chords.length, n); for (const b of t) assert.equal(b.length, 8, n); } for (const k of ["comp", "snap", "shake", "kick", "wood", "tom", "brush"]) if (p[k]) assert.equal(p[k].length, 8, n + k); }
 });
+test("the recorded tunes are all there and the right length", async () => {
+  const { readFileSync } = await import("node:fs"), { createHash } = await import("node:crypto"), { TUNES } = await import("./tunes.js"), { PARTS, BEAT } = await import("./music.js");
+  for (const n in PARTS) { const [f, len, bars] = TUNES[n], [path, v] = f.split("?v="); assert.ok(Math.abs(len - bars * 4 * BEAT) < 0.001, n); assert.equal(bars % 8, 0, n); assert.equal(createHash("sha256").update(readFileSync(new URL(path, import.meta.url))).digest("hex").slice(0, 8), v, n); }
+});
+test("a catchphrase is trimmed, evened out, and survives the trip; anything else is turned away", async () => {
+  const { tidy, pack, unpack, checkSay, RATE, LONGEST, MAXSAY } = await import("./voice.js"), said = (vol, hiss = 0.0005) => Float32Array.from({ length: RATE * 3 }, (_, i) => (i > RATE && i < RATE * 1.8 ? Math.sin(i / 12) * vol : 0) + (Math.random() - 0.5) * hiss), rms = (x) => Math.sqrt(x.reduce((s, v) => s + v * v, 0) / x.length);
+  const loud = tidy(said(0.8)), soft = tidy(said(0.03)); for (const x of [loud, soft]) assert.ok(x.length > RATE * 0.8 && x.length < RATE * 1.15, String(x.length / RATE)); assert.ok(Math.abs(rms(loud) / rms(soft) - 1) < 0.15); assert.equal(tidy(said(0)), null);
+  const s = pack(loud), back = unpack(checkSay(s)); assert.equal(back.length, loud.length); assert.ok(back.every((v, i) => Math.abs(v - loud[i]) < 0.001)); assert.ok(pack(new Float32Array(Math.round(RATE * (LONGEST + 0.3)))).length <= MAXSAY);
+  for (const x of [null, "", "abc", "A".repeat(MAXSAY + 4), "<b>".repeat(4000), { length: 8000 }]) assert.equal(checkSay(x), null);
+});

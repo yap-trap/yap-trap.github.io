@@ -1,9 +1,9 @@
 // Runs a room on the TV and keeps each phone connected to it. Built on the live game's connection code.
 import { connect, local, newCode, secret } from "../src/net.js";
-import { Night } from "./night.js"; import { checkLook, MAXPIC } from "./look.js"; import { shuffle } from "./faces.js"; import { QUESTIONS } from "./questions.js";
+import { Night } from "./night.js"; import { checkLook, MAXPIC } from "./look.js"; import { checkSay, MAXSAY } from "./voice.js"; import { shuffle } from "./faces.js"; import { QUESTIONS } from "./questions.js";
 export const get = (k) => { try { return JSON.parse(localStorage.getItem("ytn:" + k)); } catch { return null; } };
 export const save = (k, v) => { try { v == null ? localStorage.removeItem("ytn:" + k) : localStorage.setItem("ytn:" + k, JSON.stringify(v)); } catch { /* private tabs can still play */ } };
-const PART = 12000, slices = (l, link) => { const s = JSON.stringify(l), n = Math.ceil(s.length / PART); for (let i = 0; i < n; i++) link.send({ type: "look", i, n, part: s.slice(i * PART, (i + 1) * PART) }); };
+const PART = 12000, slices = (l, link, type = "look") => { const s = JSON.stringify(l), n = Math.ceil(s.length / PART); for (let i = 0; i < n; i++) link.send({ type, i, n, part: s.slice(i * PART, (i + 1) * PART) }); };
 
 // the slip left over from last time, if that was at least a few hours ago
 const keepsake = () => { const s = get("sealed"); return s && [s.q, s.text, s.name].every((x) => typeof x === "string") && Date.now() - s.at > 3 * 3600e3 ? s : null; };
@@ -14,9 +14,10 @@ export function screen(events) {
   const code = newCode(), seen = get("asked"), game = new Night({ recent: Array.isArray(seen) ? seen.map((t) => ASKS.indexOf(t)).filter((i) => i >= 0) : [], old: keepsake(), family: family(), rumors: rumors() }), keys = new Map(), active = new Map(), links = new Set(); let ready = false, stopped = false, stop, retry, kept = null, opened = game.old;
   const dress = () => { for (const p of game.players) if (!p.puppet && (p.bot || game.phase !== "lobby")) game.setPuppet(p.id, { k: "build", spec: shuffle() }); };
   const update = () => { if (stopped) return; dress(); save("asked", game.recent.map((i) => ASKS[i])); save("family", game.family.length ? game.family : null); save("rumors", Object.keys(game.rumors).length ? game.rumors : null); if (game.phase === "end" && game.sealed !== kept) { kept = game.sealed; save("sealed", kept && { q: kept.q, text: kept.text, name: kept.name, at: kept.at }); } if (opened && !game.old) { opened = null; save("sealed", null); } events.state(game.view(0), code); for (const [id, l] of active) { const p = game.player(id); if (p?.puppet && l.rev !== p.rev) { l.rev = p.rev; slices(p.puppet, l); } l.send({ type: "state", state: game.view(id) }); } };
+  const hush = () => events.listening([...links].some((l) => l.mic));
   const attach = (link) => {
-    if (links.size >= 24) return link.close(); links.add(link); link.last = Date.now(); let id, parts = null;
-    link.onclose = () => { links.delete(link); if (!id || active.get(id) !== link || stopped) return; active.delete(id); const p = game.player(id); if (p) p.online = false; game.settle(); update(); };
+    if (links.size >= 24) return link.close(); links.add(link); link.last = Date.now(); let id, parts = null, talk = null;
+    link.onclose = () => { links.delete(link); if (link.mic) hush(); if (!id || active.get(id) !== link || stopped) return; active.delete(id); const p = game.player(id); if (p) p.online = false; game.settle(); update(); };
     link.ondata = (m) => {
       if (!m || typeof m !== "object") return; link.last = Date.now(); if (m.type === "ping") return link.send({ type: "pong" });
       if (!id) {
@@ -30,6 +31,12 @@ export function screen(events) {
           if (m.i === 0) parts = []; if (!parts || m.i !== parts.length || typeof m.part !== "string" || m.part.length > PART || parts.length * PART > MAXPIC + 20000) return void (parts = null); parts.push(m.part);
           if (parts.length === m.n) { let l = null; try { l = checkLook(JSON.parse(parts.join(""))); } catch { /* not a face */ } parts = null; if (!l) throw new Error("That puppet didn't come through. Try again."); game.setPuppet(id, l); link.rev = game.player(id).rev; update(); } return;
         }
+        if (m.type === "say") { // so does a catchphrase
+          if (m.i === 0) talk = []; if (!talk || m.i !== talk.length || typeof m.part !== "string" || m.part.length > PART || talk.length * PART > MAXSAY) return void (talk = null); talk.push(m.part);
+          if (talk.length === m.n) { let s = null; try { s = checkSay(JSON.parse(talk.join(""))); } catch { /* not a recording */ } talk = null; if (!s) throw new Error("That didn't come through. Try again."); game.player(id).said = true; update(); events.voice(id, s); } return;
+        }
+        if (m.type === "unsay") { game.player(id).said = false; events.voice(id, null); return update(); }
+        if (m.type === "mic") { link.mic = !!m.on; return hush(); } // the music waits while somebody records
         if (m.type === "act") { game.act(id, m); update(); }
       } catch (e) { link.send({ type: "error", reason: e.message }); }
     };
@@ -37,7 +44,7 @@ export function screen(events) {
   const open = () => { stop = connect(code, true, { ready() { ready = true; events.status(""); update(); }, link: attach, interrupted() { events.status("Reconnecting…"); }, fail(why) { if (stopped) return; if (!ready || why === "unavailable-id") return events.failed("The room didn't open. Reload the page to try again."); if (local) { events.status("Reconnecting…"); retry = setTimeout(open, 2200); } } }); };
   open();
   const quiet = setInterval(() => { for (const l of links) if (Date.now() - l.last > 12000) l.close(); }, 2000), clock = setInterval(() => { if (game.tick()) update(); }, 150);
-  return { act(m) { game.act(0, m); update(); }, stop() { stopped = true; clearInterval(quiet); clearInterval(clock); clearTimeout(retry); stop(); }, game };
+  return { quiet: () => [...links].some((l) => l.mic), act(m) { game.act(0, m); update(); }, stop() { stopped = true; clearInterval(quiet); clearInterval(clock); clearTimeout(retry); stop(); }, game };
 }
 
 export function phone(events, code, name) {
@@ -59,6 +66,7 @@ export function phone(events, code, name) {
   document.addEventListener("visibilitychange", rush); addEventListener("online", rush); dial();
   return {
     act(m) { if (!link) return events.error("Reconnecting. Try again in a second."), false; link.send({ type: "act", ...m }); return true; },
+    say(s) { if (!link) return events.error("Reconnecting. Try again in a second."), false; s ? slices(s, link, "say") : link.send({ type: "unsay" }); return true; }, mic(on) { link?.send({ type: "mic", on }); },
     look(l) { if (!link) return events.error("Reconnecting. Try again in a second."), false; slices(l, link); return true; },
     stop() { closed = true; down(); document.removeEventListener("visibilitychange", rush); removeEventListener("online", rush); },
   };

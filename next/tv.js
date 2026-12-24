@@ -1,6 +1,6 @@
 // What the big screen shows. It redraws only when the scene changes, so animations are never cut off by someone else's tap.
 import { C, DEFS, paper, word, scraps, stamp, jaw, fit, snip, pts, blob, rng } from "./kit.js";
-import { face } from "./faces.js"; import { cutout, rebuild } from "./snip.js"; import { play, scene } from "./sound.js"; import QR from "qrcode-generator";
+import { face } from "./faces.js"; import { cutout, rebuild } from "./snip.js"; import { play, scene, say, knows } from "./sound.js"; import QR from "qrcode-generator";
 export const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 export const at = (x, y, html, cls = "", style = "") => `<div class="pub ${cls}" style="left:${x}px;top:${y}px;${style}">${html}</div>`;
 export const shape = (a, c) => `<svg class="pub" style="left:0;top:0" width="1280" height="720" viewBox="0 0 1280 720"><path d="${pts(a)}" fill="${c}"/></svg>`;
@@ -19,7 +19,7 @@ export const PHASE = {
 const X = [452, 868, 440, 862], Y = [226, 240, 446, 454];
 
 export class TV {
-  constructor(root) {
+  constructor(root) { this.spoke = {};
     this.root = root; this.T = []; this.cuts = new Map(); this.calm = matchMedia("(prefers-reduced-motion:reduce)").matches; this.key = "";
     root.innerHTML = `<div class="pk">${DEFS}<div class="scene" style="position:absolute;inset:0"></div><div class="jaws">${jaw("top")}${jaw("bot", { seed: 5 })}<div class="title"></div></div><div class="clock" hidden></div><div class="grain" style="background:url(${grainURL()})"></div></div>`; this.pk = root.firstChild; [this.scene, this.jaws, this.title, this.clk] = [".scene", ".jaws", ".title", ".clock"].map((q) => root.querySelector(q));
   }
@@ -37,6 +37,11 @@ export class TV {
   tag(id, x, y, o = {}) { return paper(esc(o.text || this.P(id).name), { x, y, w: o.w || 150, h: o.h || 50, r: o.r ?? -3, size: o.size || 38, pad: 3, c: o.c || C.white, d: o.d || 0, ent: o.ent || "slap", sh: 4, seed: x + y + 3, cls: "zt " + (o.cls || "") }); }
   row(n, max = 230) { const w = 1280 / n, s = Math.min(max, w * 1.02); return { w, s, x: (i) => w * i + (w - s) / 2 }; }
   add(h) { this.scene.insertAdjacentHTML("beforeend", h); fit(this.scene); } bump() { this.pk.classList.remove("shake"); void this.pk.offsetWidth; this.pk.classList.add("shake"); }
+  // somebody who just did well says their catchphrase: whoever has been quiet longest, and nobody twice in a minute
+  speak(ids, o = {}) {
+    const now = Date.now(), id = ids.filter((i) => knows(i) && (o.always || now - (this.spoke[i] || 0) > 60000)).sort((a, b) => (this.spoke[a] || 0) - (this.spoke[b] || 0))[0], ms = id && say(id); if (!ms) return o.noise ? (play("yap"), 0) : 0; this.spoke[id] = now;
+    const l = [...this.pk.querySelectorAll(`.pp-${id} .pup`)], was = l.map((e) => e.classList.contains("yap")); l.forEach((e) => e.classList.add("yap")); setTimeout(() => l.forEach((e, i) => was[i] || e.classList.remove("yap")), ms); return ms;
+  }
   // ---- new state from the game
   update(v, code, url) {
     const was = this.v; this.v = v; this.code = code; this.url = url; const key = v.phase + "/" + v.stage; this.due = v.left ? Date.now() + v.left : 0;
@@ -103,10 +108,12 @@ Object.assign(TV.prototype, {
   finders(ids, x, y) { if (ids.length) { play("yes"); const k = Math.min(150, 330 / ids.length); this.add(ids.map((id, i) => this.pup(id, x + i * k, y, 140, { z: 22, yap: true, d: i * 120 })).join("") + plus(2, x + ids.length * k, y + 20, { s: 112, d: 300, z: 23 })); } else { play("no"); this.add(paper("nobody got it", { x: x + 2, y: y + 36, w: 390, h: 90, r: -2, size: 66, ent: "slap" })); } },
 });
 TV.prototype.act = {
+  score() { const top = Math.max(...this.v.players.map((p) => p.score)), l = this.v.players.filter((p) => p.score === top); if (top && l.length === 1) this.at(1300 + this.v.players.length * 240, () => this.speak([l[0].id])); },
   reveal() {
     const t = this.v.turn, T = this.expose(t, t.options.map((o, i) => ({ x: X[i], y: Y[i], w: 392 }))), truth = t.options.find((o) => o.truth);
     this.at(T - 150, () => { this.slipOf(truth.id).remove(); play("thud"); this.add(paper(esc(truth.text), { x: 440, y: 214, w: 800, h: 300, r: -2, c: C.yellow, size: 136, pad: 30, ent: "slap", sh: 13 }) + stamp("true", { x: 900, y: 500, size: 128, d: 450, r: -7 })); this.scene.querySelector(".hero").innerHTML = this.pup(t.who, 4, 214, 430, { ent: "none", yap: true, look: [5, 2] }); play("thud", 480); play("yap", 700); });
     this.at(T + 330, () => this.bump()); this.at(T + 1100, () => this.finders([...new Set([...truth.votes, ...t.lucky])], 450, 520));
+    const found = [...new Set([...truth.votes, ...t.lucky])]; this.at(T + (t.wish === null ? 1900 : 3700), () => this.speak(t.wish === null ? found : [...t.options[t.wish].by, ...found]));
     if (t.wish !== null) this.at(T + 3000, () => { const o = t.options[t.wish]; play("swish"); this.add(paper(`<span style="font-size:.62em">${esc(this.P(t.who).name)} liked this lie best</span><span>${esc(o.text)}</span>`, { x: 480, y: 66, w: 640, h: 132, r: 1.4, c: C.pink, size: 56, ent: "right", cls: "zt" }) + this.pup(o.by[0], 1096, 44, 130, { ent: "slap", d: 350, z: 32, yap: true }) + plus(1, 1040, 150, { s: 96, d: 600, z: 33 })); });
   },
 };
