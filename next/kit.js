@@ -1,3 +1,4 @@
+import { fest, drift } from "./fest.js";
 // Cut paper: the pieces everything on screen is made from.
 export const C = { ink: "#16110f", white: "#fffdf6", red: "#ee3420", dark: "#2b0913", pink: "#ff5c9e", yellow: "#ffc61a", blue: "#1f4bff", mint: "#86e0cd", tongue: "#ff7f8e" };
 
@@ -34,7 +35,7 @@ export function scraps(text, { x = 0, y = 0, size = 150, d = 0, cols = [C.white,
   return `<div class="wd ${cls}" style="left:${x}px;top:${y}px">` + [...text.toUpperCase()].map((ch) => {
     const w = size * (W[ch] ?? 0.55), h = size * 1.1, at = cx; cx += w + gap; if (ch === " ") return "";
     const rot = (R() - 0.5) * 9, dy = (R() - 0.5) * size * 0.1, c = cols[i % cols.length], p = snip(w + 8, h, seed + i * 3, size / 130), k = i++;
-    return `<span class="pp slap" style="left:${at}px;top:${dy}px;width:${w + 8}px;height:${h}px;--r:${rot}deg;--d:${d + k * step}ms"><span class="pi"><svg viewBox="0 0 ${w + 8} ${h}" width="${w + 8}" height="${h}"><path d="${p}" transform="translate(5 8)" fill="#0b0204" opacity=".4"/><path d="${p}" fill="${c}"/></svg><b class="lt" style="font-size:${size * 0.94}px;line-height:${h}px">${k % 2 ? ch.toLowerCase() : ch}</b></span></span>`;
+    return `<span class="pp slap" style="left:${at}px;top:${dy}px;width:${w + 8}px;height:${h}px;--r:${rot}deg;--d:${d + k * step}ms"><span class="pi"><svg viewBox="0 0 ${w + 8} ${h}" width="${w + 8}" height="${h}"><path d="${p}" transform="translate(5 8)" fill="#0b0204" opacity=".4"/><path d="${p}" fill="${c}"/></svg><b class="lt" style="font-size:${size * 0.94}px;line-height:${h}px">${k % 2 ? ch.toLowerCase() : ch}</b>${fest.on ? `<svg viewBox="0 0 ${w + 8} ${h}" width="${w + 8}" height="${h}">${drift(w + 8, size / 130, seed + i * 3)}</svg>` : ""}</span></span>`;
   }).join("") + `</div>`;
 }
 

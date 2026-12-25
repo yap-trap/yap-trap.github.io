@@ -49,3 +49,13 @@ body:has(.mint){background:#86e0cd;color:#16110f}body:has(.pink){background:#ff5
 .wander{animation:wander 2.6s steps(7) var(--d) infinite alternate}@keyframes wander{0%{transform:translateX(-26px)}100%{transform:translateX(26px)}}
 .timer{width:min(300px,76vw);height:26px;background:#0b020455;padding:5px;border-radius:3px}.timer i{display:block;height:100%;background:#ffc61a;transform-origin:0 50%}.timer i.go{animation:timer 3s linear forwards}@keyframes timer{to{transform:scaleX(0)}}
 .said{font-size:26px;line-height:1.05;margin:-4px 0 12px;color:#6b5a54;overflow-wrap:anywhere}.said b{font-weight:400;color:#16110f;background:#ffc61a;padding:2px 7px 0;box-decoration-break:clone;-webkit-box-decoration-break:clone}.card textarea+textarea{margin-top:10px}
+.b.yell{width:auto;min-height:52px}.b.yell span{padding-inline:22px}.popup{position:absolute;inset:0;z-index:42;pointer-events:none}
+
+/* christmas */
+.snow{position:absolute;inset:0;overflow:hidden;z-index:-1;pointer-events:none}.xmas .scene>svg.pub{z-index:-1}.lights{display:block;position:absolute;left:0;top:0;z-index:41;pointer-events:none}.pk[data-ph=end] .lights{z-index:-1}
+.fl{position:absolute;top:-230px;animation:fall var(--t) steps(200) var(--w) infinite}.fl svg{display:block;animation:spin calc(var(--t)*1.3) steps(90) infinite;overflow:visible}.far{opacity:.11}.near{opacity:.55}
+@keyframes fall{0%{transform:none}50%{transform:translate(var(--sway),calc(var(--fall)*.5))}100%{transform:translate(0,var(--fall))}}@keyframes spin{to{transform:rotate(360deg)}}
+.glow{opacity:.12;animation:twinkle 2.4s steps(1) calc(var(--k)*-.8s) infinite}@keyframes twinkle{0%{opacity:.62}33%{opacity:.12}}.party .glow{animation-duration:.6s;animation-delay:calc(var(--k)*-.2s)}
+.homefest{position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none}.homefest .lights{width:100%;height:auto}
+.festbtn{position:fixed;right:18px;bottom:16px;z-index:5;display:flex;align-items:center;gap:9px;min-height:48px;padding:0 10px;border:0;background:none;color:#fffdf6;font:inherit;font-size:22px;opacity:.72;cursor:pointer}.festbtn:hover,.festbtn:focus-visible{opacity:1}.festbtn[aria-pressed=false] svg{opacity:.35}
+@media(prefers-reduced-motion:reduce){.snow{display:none}.glow{animation:none}}

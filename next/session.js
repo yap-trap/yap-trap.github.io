@@ -1,6 +1,6 @@
 // Runs a room on the TV and keeps each phone connected to it. Built on the live game's connection code.
 import { connect, local, newCode, secret } from "../src/net.js";
-import { Night } from "./night.js"; import { checkLook, MAXPIC } from "./look.js"; import { checkSay, MAXSAY } from "./voice.js"; import { shuffle } from "./faces.js"; import { QUESTIONS } from "./questions.js";
+import { Night } from "./night.js"; import { checkLook, MAXPIC } from "./look.js"; import { checkSay, MAXSAY } from "./voice.js"; import { shuffle } from "./faces.js"; import { QUESTIONS } from "./questions.js"; import { fest } from "./fest.js";
 export const get = (k) => { try { return JSON.parse(localStorage.getItem("ytn:" + k)); } catch { return null; } };
 export const save = (k, v) => { try { v == null ? localStorage.removeItem("ytn:" + k) : localStorage.setItem("ytn:" + k, JSON.stringify(v)); } catch { /* private tabs can still play */ } };
 const PART = 12000, slices = (l, link, type = "look") => { const s = JSON.stringify(l), n = Math.ceil(s.length / PART); for (let i = 0; i < n; i++) link.send({ type, i, n, part: s.slice(i * PART, (i + 1) * PART) }); };
@@ -11,7 +11,7 @@ const keepsake = () => { const s = get("sealed"); return s && [s.q, s.text, s.na
 const family = () => { const l = get("family"); return Array.isArray(l) ? l.filter((f) => f && typeof f.text === "string" && typeof f.by === "string" && Number.isInteger(f.n)).slice(-60) : []; }, rumors = () => { const l = get("rumors"); return l && typeof l === "object" && !Array.isArray(l) ? Object.fromEntries(Object.entries(l).filter(([, v]) => v && typeof v.ask === "string" && typeof v.text === "string").slice(-30)) : {}; };
 const ASKS = QUESTIONS.map((q) => q[0]); // what has been asked is saved in words, so adding questions later never mixes it up
 export function screen(events) {
-  const code = newCode(), seen = get("asked"), game = new Night({ recent: Array.isArray(seen) ? seen.map((t) => ASKS.indexOf(t)).filter((i) => i >= 0) : [], old: keepsake(), family: family(), rumors: rumors() }), keys = new Map(), active = new Map(), links = new Set(); let ready = false, stopped = false, stop, retry, kept = null, opened = game.old;
+  const code = newCode(), seen = get("asked"), game = new Night({ recent: Array.isArray(seen) ? seen.map((t) => ASKS.indexOf(t)).filter((i) => i >= 0) : [], old: keepsake(), family: family(), rumors: rumors(), xmas: fest.on }), keys = new Map(), active = new Map(), links = new Set(); let ready = false, stopped = false, stop, retry, kept = null, opened = game.old;
   const dress = () => { for (const p of game.players) if (!p.puppet && (p.bot || game.phase !== "lobby")) game.setPuppet(p.id, { k: "build", spec: shuffle() }); };
   const update = () => { if (stopped) return; dress(); save("asked", game.recent.map((i) => ASKS[i])); save("family", game.family.length ? game.family : null); save("rumors", Object.keys(game.rumors).length ? game.rumors : null); if (game.phase === "end" && game.sealed !== kept) { kept = game.sealed; save("sealed", kept && { q: kept.q, text: kept.text, name: kept.name, at: kept.at }); } if (opened && !game.old) { opened = null; save("sealed", null); } events.state(game.view(0), code); for (const [id, l] of active) { const p = game.player(id); if (p?.puppet && l.rev !== p.rev) { l.rev = p.rev; slices(p.puppet, l); } l.send({ type: "state", state: game.view(id) }); } };
   const hush = () => events.listening([...links].some((l) => l.mic));
@@ -37,6 +37,7 @@ export function screen(events) {
         }
         if (m.type === "unsay") { game.player(id).said = false; events.voice(id, null); return update(); }
         if (m.type === "mic") { link.mic = !!m.on; return hush(); } // the music waits while somebody records
+        if (m.type === "yell") return link.send({ type: "yelled", ...([...links].some((l) => l.mic) ? { wait: 2500 } : events.yell(id)) }); // a tap on your puppet
         if (m.type === "act") { game.act(id, m); update(); }
       } catch (e) { link.send({ type: "error", reason: e.message }); }
     };
@@ -58,7 +59,7 @@ export function phone(events, code, name) {
       c.ondata = (m) => { if (closed) return; last = Date.now();
         if (m.type === "state") { clearTimeout(limit); if (!joined) save("seat", { code, name, key }); joined = true; tries = 0; events.status(""); events.state(m.state, code); }
         if (m.type === "look") { if (m.i === 0) got = []; got.push(m.part); if (got.length === m.n) events.look(JSON.parse(got.join(""))); }
-        if (m.type === "error") events.error(m.reason); if (m.type === "rejected" || m.type === "moved") { if (m.type === "rejected") save("seat", null); events.failed(m.type === "moved" ? "You're playing in another tab." : m.reason); } };
+        if (m.type === "yelled") events.yelled(m); if (m.type === "error") events.error(m.reason); if (m.type === "rejected" || m.type === "moved") { if (m.type === "rejected") save("seat", null); events.failed(m.type === "moved" ? "You're playing in another tab." : m.reason); } };
       beat = setInterval(() => (Date.now() - last > 7000 ? lost() : link?.send({ type: "ping" })), 2000); c.send({ type: "hello", key, name });
     } });
   };
@@ -66,7 +67,7 @@ export function phone(events, code, name) {
   document.addEventListener("visibilitychange", rush); addEventListener("online", rush); dial();
   return {
     act(m) { if (!link) return events.error("Reconnecting. Try again in a second."), false; link.send({ type: "act", ...m }); return true; },
-    say(s) { if (!link) return events.error("Reconnecting. Try again in a second."), false; s ? slices(s, link, "say") : link.send({ type: "unsay" }); return true; }, mic(on) { link?.send({ type: "mic", on }); },
+    say(s) { if (!link) return events.error("Reconnecting. Try again in a second."), false; s ? slices(s, link, "say") : link.send({ type: "unsay" }); return true; }, mic(on) { link?.send({ type: "mic", on }); }, yell() { if (!link) return events.error("Reconnecting. Try again in a second."), false; link.send({ type: "yell" }); return true; },
     look(l) { if (!link) return events.error("Reconnecting. Try again in a second."), false; slices(l, link); return true; },
     stop() { closed = true; down(); document.removeEventListener("visibilitychange", rush); removeEventListener("online", rush); },
   };

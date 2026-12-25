@@ -5,7 +5,7 @@ Object.assign(Phone.prototype, {
   // offered once, right after you make your puppet
   sayOffer() { if (!this.offer) return false; this.offer = false; if (!canRecord() || this.me().said) return false; this.sayOpen(); return true; },
   sayOpen() { this.asking = true; this.key = "say"; this.clip = null; this.sayPage(); },
-  sayPage() { const me = this.me(); this.root.style.setProperty("--me", me.color); this.page("dark saying", `<h1>What's your catchphrase?</h1><div class="self">${this.mine(230)}</div><p class="small">Your puppet yells it on the TV when you win. Words, a laugh, a weird noise, anything.</p>${btn("Record it", "say-go", "big")}${btn(me.said ? "Keep the old one" : "Skip", "say-skip", "white")}${me.said ? btn("Delete it", "say-drop", "link") : `<p class="small">It goes to the TV and isn't saved.</p>`}`); },
+  sayPage() { const me = this.me(); this.root.style.setProperty("--me", me.color); this.page("dark saying", `<h1>What's your catchphrase?</h1><div class="self">${this.mine(230)}</div><p class="small">Your puppet yells it on the TV when you win, or when you tap it. Words, a laugh, a weird noise, anything.</p>${btn("Record it", "say-go", "big")}${btn(me.said ? "Keep the old one" : "Skip", "say-skip", "white")}${me.said ? btn("Delete it", "say-drop", "link") : `<p class="small">It goes to the TV and isn't saved.</p>`}`); },
   async sayGo() {
     if (this.busy) return; this.busy = true; this.clip = null; const mic = (this.mic ??= new Mic());
     try { await mic.open(); } catch (e) { this.busy = false; this.sayShut(); if (this.key !== "say") return; this.o.note(e.name === "NotAllowedError" ? "Your phone blocked the microphone." : "The microphone didn't start."); return this.sayPage(); }

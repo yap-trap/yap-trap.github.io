@@ -1,5 +1,5 @@
 import test from "node:test"; import assert from "node:assert/strict";
-import { Night, BANDS } from "./night.js"; import { GRACE } from "./round.js"; import { QUESTIONS, kind, scale } from "./questions.js"; import { LINES, TAPES, tear } from "./prompts.js"; import { cleanInk, doodle } from "./ink.js";
+import { Night, BANDS } from "./night.js"; import { GRACE } from "./round.js"; import { QUESTIONS, REGULAR, kind, scale, festive } from "./questions.js"; import { LINES, TAPES, tear } from "./prompts.js"; import { cleanInk, doodle } from "./ink.js";
 const seeded = (s) => () => ((s = (s * 16807) % 2147483647) / 2147483647);
 const make = (n, seed = 5, bots = 0, o = {}) => { const c = { t: 1e6 }, g = new Night({ rand: seeded(seed), now: () => c.t, ...o }); for (let i = 0; i < n; i++) g.add("P" + (i + 1)); for (let i = 0; i < bots; i++) g.addPretend(); return [g, c]; };
 let u = 0; const NOUN = ["a goose in the attic", "wet socks", "my aunt's trombone", "a boat made of soup", "that ducks can text", "the mayor because he yelled", "one shoe", "a pie with bees"], say = () => NOUN[u % 8] + " " + ++u, INK = [[0, 1, 10, 10, 60, 60], [1, 0, 90, 90]];
@@ -72,4 +72,16 @@ test("a catchphrase is trimmed, evened out, and survives the trip; anything else
   const loud = tidy(said(0.8)), soft = tidy(said(0.03)); for (const x of [loud, soft]) assert.ok(x.length > RATE * 0.8 && x.length < RATE * 1.15, String(x.length / RATE)); assert.ok(Math.abs(rms(loud) / rms(soft) - 1) < 0.15); assert.equal(tidy(said(0)), null);
   const s = pack(loud), back = unpack(checkSay(s)); assert.equal(back.length, loud.length); assert.ok(back.every((v, i) => Math.abs(v - loud[i]) < 0.001)); assert.ok(pack(new Float32Array(Math.round(RATE * (LONGEST + 0.3)))).length <= MAXSAY);
   for (const x of [null, "", "abc", "A".repeat(MAXSAY + 4), "<b>".repeat(4000), { length: 8000 }]) assert.equal(checkSay(x), null);
+});
+test("Christmas questions: one or two each when it's on, none when it's off, and swapping one away ends them", async () => {
+  for (const xmas of [true, false]) for (let n = 2; n <= 8; n++) for (let s = 1; s < 5; s++) { const [g, c] = make(n, s * 53 + n, 0, { xmas }), got = {}; g.act(0, { do: "start" }); run(g, c, { each(g) { if (g.phase !== "confess") for (const p of g.players) got[p.id] ??= p.slips.filter((x) => festive(x.q)).length; if (!xmas) assert.ok(!/christmas (morning|dinner|song|picture)|santa|stocking|regift/i.test(JSON.stringify([g.turns, g.scraps]))); } });
+    assert.equal(!!g.view(0).xmas, xmas); assert.equal(Object.keys(got).length, n); for (const k of Object.values(got)) assert.ok(xmas ? k === 1 || k === 2 : k === 0, `${n} people, xmas ${xmas}: ${k}`); }
+  const [g] = make(4, 9, 0, { xmas: true }); g.act(0, { do: "start" }); const p = g.players.find((q) => festive(q.q)); g.act(p.id, { do: "swap", q: p.q }); for (let i = 0; i < 6; i++) { assert.ok(!festive(p.q)); g.act(p.id, i % 2 ? { do: "swap", q: p.q } : { do: "slip", q: p.q, text: say() }); }
+  assert.ok(QUESTIONS.length - REGULAR.length >= 20 && kind(1000) === "talk");
+});
+test("Christmas clothes only exist when it's on", async () => {
+  const { fest, season, pick } = await import("./fest.js"), F = await import("./faces.js"), { checkLook } = await import("./look.js"), look = () => checkLook({ k: "build", spec: { ...F.BLANK, wear: "santa", extras: ["tinsel", "freckles"] } }).spec, keys = () => F.offered(F.WEAR).map(([k]) => k);
+  assert.equal(look().wear, "none"); assert.deepEqual(look().extras, ["freckles"]); assert.ok(!keys().includes("elf")); const worn = () => Array.from({ length: 300 }, () => F.shuffle()).filter((s) => [s.wear, ...s.extras].some((x) => F.XMAS.has(x))).length; assert.equal(worn(), 0);
+  fest.on = true; assert.equal(look().wear, "santa"); assert.deepEqual(keys().slice(0, 3), ["none", "santa", "elf"]); assert.ok(worn() > 60); fest.on = false;
+  assert.equal(season(pick(true)), true); assert.equal(season(pick(false)), false); assert.equal(season(["2020-12", true]), new Date().getMonth() === 11); assert.equal(season(null), new Date().getMonth() === 11);
 });

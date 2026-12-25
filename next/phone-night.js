@@ -30,7 +30,7 @@ Object.assign(Phone.prototype, {
     const v = this.v, me = this.me(), f = this["on_" + v.phase]; this.pad = null; this.slid = null; this.ink = null; if (!f) return false; f.call(this, v, me); return true;
   },
   on_opened() { this.page("dark", this.wait("Look up!", "Here's something from last time.")); },
-  on_score(v, me) { const r = v.players.filter((p) => p.score > me.score).length + 1; this.page("dark", `<h1>${place(r)} place</h1><button type="button" class="self" data-do="yap" aria-label="Make your puppet talk">${this.mine(250, { yap: r === 1 })}</button><p class="score">${pts(me.score)}</p>${this.boss ? btn("Next round", "next", "white") : ""}`); },
+  on_score(v, me) { const r = v.players.filter((p) => p.score > me.score).length + 1; this.page("dark", `<h1>${place(r)} place</h1><button type="button" class="self" data-do="yap" aria-label="Make your puppet talk">${this.mine(250, { yap: r === 1 })}</button>${this.yellBtn()}<p class="score">${pts(me.score)}</p>${this.boss ? btn("Next round", "next", "white") : ""}`); },
   // a finger, a mouse or the arrow keys move the knob
   slide(lo, hi, moved) {
     const r = this.root.querySelector(".rail"), k = r.querySelector(".knob"), set = (n) => { this.slid = Math.max(lo, Math.min(hi, Math.round(n))); k.style.left = this.slid + "%"; k.classList.add("set"); r.setAttribute("aria-valuenow", this.slid); }, from = (e) => { const q = r.getBoundingClientRect(); set(((e.clientX - q.left) / q.width) * 100); }; let on = false; const box = r.parentElement;
@@ -84,7 +84,7 @@ Object.assign(Phone.prototype, {
   },
   on_snap(v, me) { this.soon({ truthAt: 1700, long: v.left }, () => (v.out.includes(me.id) ? ["You got out!", v.out.length > 1 ? "Other people made it too." : "Only you.", 1] : ["Snap!", "You got eaten.", 0])); },
   on_end(v, me) {
-    const e = v.end, out = e.out.includes(me.id), k = e.keep; this.page("yellow", `<h1>${out ? "You got out!" : "Eaten."}</h1><button type="button" class="self" data-do="yap" aria-label="Make your puppet talk">${this.mine(k ? 170 : 240, { yap: out })}</button><p class="small">${pts(me.score)} tonight</p>${this.boss ? btn("Play again", "again", "big") : ""}${this.askBtn()}${k ? `<div class="keep">${inkSVG(k.strokes)}<p>${esc(k.text)}</p></div>${btn("Keep your drawing", "keep", "white")}` : ""}${e.sealed ? `<p class="small">One of your answers is saved for next time.</p>${btn("Delete it", "burn", "link")}` : ""}`);
+    const e = v.end, out = e.out.includes(me.id), k = e.keep; this.page("yellow", `<h1>${out ? "You got out!" : "Eaten."}</h1><button type="button" class="self" data-do="yap" aria-label="Make your puppet talk">${this.mine(k ? 170 : 240, { yap: out })}</button>${this.yellBtn()}<p class="small">${pts(me.score)} tonight</p>${this.boss ? btn("Play again", "again", "big") : ""}${this.askBtn()}${k ? `<div class="keep">${inkSVG(k.strokes)}<p>${esc(k.text)}</p></div>${btn("Keep your drawing", "keep", "white")}` : ""}${e.sealed ? `<p class="small">One of your answers is saved for next time.</p>${btn("Delete it", "burn", "link")}` : ""}`);
   },
   names(l) { return [...new Set(l)].map((b) => this.P(b).name).join(" and "); },
   // says "look up" first, then the result once the TV has shown it

@@ -1,5 +1,5 @@
 // The rules of the first two rounds: Confess, then Rumors. No screens and no network here, so it can be tested on its own.
-import { QUESTIONS, PRETEND, kind } from "./questions.js";
+import { QUESTIONS, REGULAR, PRETEND, kind, festive } from "./questions.js";
 export const COLORS = ["#ffc928", "#12a5a0", "#ff7a1a", "#f0569b", "#7f8cff", "#6cc24a", "#e8504a", "#c9b59a"];
 export const TIME = { confess: 150, write: 130, vote: 35, rate: 22, sketch: 85, place: 24, deal: 30, flip: 60, tape: 45, funny: 32, tell: 40, tap: 20 }, INTRO = 2600, GRACE = 1600, GOAL = 2, MAXLEN = 70;
 // what each person is asked for, in order: a story for Rumors first, then something about them, then something they'd say
@@ -9,7 +9,7 @@ export const tidy = (t) => String(t ?? "").replace(/[\u0000-\u001f\u007f\u200b-\
 export const fail = (m) => { throw new Error(m); };
 
 export class Round {
-  constructor({ rand = Math.random, now = Date.now, recent = [], family = [], rumors = {} } = {}) { Object.assign(this, { family, rumors, rand, now, phase: "lobby", players: [], seq: 0, decks: {}, recent: [...recent], turns: [], at: -1, end: 0, stage: 0 }); }
+  constructor({ rand = Math.random, now = Date.now, recent = [], family = [], rumors = {}, xmas = false } = {}) { Object.assign(this, { xmas, family, rumors, rand, now, phase: "lobby", players: [], seq: 0, decks: {}, recent: [...recent], turns: [], at: -1, end: 0, stage: 0 }); }
   mix(a) { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(this.rand() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
   player(id) { return this.players.find((p) => p.id === id); }
   get captain() { return (this.players.find((p) => !p.bot && p.online) || {}).id; }
@@ -26,9 +26,9 @@ export class Round {
   remove(id) { if (this.phase !== "lobby") fail("Wait for the round to finish."); this.players = this.players.filter((p) => p.id !== id); }
   setPuppet(id, puppet) { const p = this.player(id); p.puppet = puppet; p.rev++; }
   // ---- questions
-  nextQ(k = "story") {
-    if (!this.decks[k]?.length) { const all = this.mix(QUESTIONS.map((_, i) => i).filter((i) => kind(i) === k)); this.decks[k] = [...all.filter((i) => !this.recent.includes(i)), ...this.recent.filter((i) => all.includes(i))]; }
-    const q = this.decks[k].shift(); this.recent = [...this.recent.filter((x) => x !== q), q]; return q; // the whole list is remembered, so nothing repeats until everything has been asked, and then the oldest comes back first
+  nextQ(k = "story", xmas = false) {
+    const d = k + (xmas ? "+" : ""); if (!this.decks[d]?.length) { const all = this.mix(QUESTIONS.map((_, i) => i).filter((i) => kind(i) === k && festive(i) === xmas)); this.decks[d] = [...all.filter((i) => !this.recent.includes(i)), ...this.recent.filter((i) => all.includes(i))]; }
+    const q = this.decks[d].shift(); this.recent = [...this.recent.filter((x) => x !== q), q]; return q; // the whole list is remembered, so nothing repeats until everything has been asked, and then the oldest comes back first
   }
   // questions the family wrote themselves are numbered from 1000. They go to people who didn't write them, least asked first.
   Q(q) { const f = this.family[q - 1000]; return f ? [f.text, f.text, []] : QUESTIONS[q]; }
@@ -42,14 +42,15 @@ export class Round {
     text = tidy(text); if (text.replace(/[^\p{L}\p{N}]/gu, "").length < 4) fail("Write a little more."); if (p.asked >= 3) fail("Three each. Save some for next time."); if (this.family.some((f) => key(f.text) === key(text))) fail("Somebody already asked that.");
     this.family.push({ text, by: p.name, n: 0 }); p.asked = (p.asked || 0) + 1; if (this.family.length > 60 && this.phase === "lobby") this.family.splice(this.family.findIndex((f) => f.n === Math.max(...this.family.map((x) => x.n))), 1);
   }
-  draw(p) { const o = this.players.length === 2 ? PAIR : ORDER, k = o[p.slips.length % o.length]; p.q = (k !== "story" ? this.theirs(p) : null) ?? this.nextQ(k); }
-  canned(q, taken) { const seen = new Set(taken.map(key)); return this.mix(this.Q(q)[2]).find((a) => !seen.has(key(a))) || this.mix(QUESTIONS.flatMap((x) => x[2])).find((a) => !seen.has(key(a))); }
+  // At Christmas everybody gets one or two Christmas questions. Swap one away and you won't see another.
+  draw(p, swap) { const n = p.slips.length, o = this.players.length === 2 ? PAIR : ORDER, k = o[n % o.length]; if (swap && festive(p.q)) p.plain = true; p.q = (k !== "story" ? this.theirs(p) : null) ?? this.nextQ(k, this.xmas && !p.plain && k !== "talk" && n % 3 === p.id % 2); }
+  canned(q, taken) { const seen = new Set(taken.map(key)); return this.mix(this.Q(q)[2]).find((a) => !seen.has(key(a))) || this.mix(REGULAR.flatMap((x) => x[2])).find((a) => !seen.has(key(a))); }
   clock(phase, extra = 0) { this.phase = phase; this.stage++; this.end = this.now() + TIME[phase] * 1000 + extra; this.plans = []; }
   plan(p, lo, hi, fn) { this.plans.push({ t: this.now() + INTRO + (lo + this.rand() * (hi - lo)) * 1000, id: p.id, fn }); }
   // ---- moving on
   start() {
     if (this.live().length < 2) fail("You need two people, or one and a pretend player.");
-    for (const p of this.players) Object.assign(p, { score: 0, slips: [], tasks: [], fooled: 0, found: 0, enough: false, helps: 0 }), this.draw(p);
+    for (const p of this.players) Object.assign(p, { score: 0, slips: [], tasks: [], fooled: 0, found: 0, enough: false, plain: false, helps: 0 }), this.draw(p);
     this.turns = []; this.at = -1; this.clock("confess", INTRO);
     for (const p of this.players.filter((q) => q.bot)) for (let i = 0; i < this.goal; i++) this.plan(p, 5 + i * 9, 13 + i * 11, () => this.slip(p, this.canned(p.q, p.slips.map((s) => s.text))));
   }
@@ -138,7 +139,7 @@ export class Round {
     else if (m.do === "more") { only(); if (this.timed()) this.end = Math.max(this.end, this.now()) + 30000; }
     else if (m.do === "next") { only(); if (m.stage !== undefined && m.stage !== this.stage) return; if (this.phase === "confess") this.toWrite(); else if (this.phase === "write") this.toVote(); else if (this.phase === "vote") this.toReveal(); else if (this.phase === "reveal") this.toVote(); else this.step?.(); }
     else if (!p) return;
-    else if (this.phase === "confess") { if (m.do === "slip" && m.q === p.q) this.slip(p, m.text); if (m.do === "swap" && m.q === p.q) this.draw(p); if (m.do === "enough") p.slips.length ? (p.enough = true) : fail("Write one first."); if (m.do === "extra") p.enough = false; }
+    else if (this.phase === "confess") { if (m.do === "slip" && m.q === p.q) this.slip(p, m.text); if (m.do === "swap" && m.q === p.q) this.draw(p, true); if (m.do === "enough") p.slips.length ? (p.enough = true) : fail("Write one first."); if (m.do === "extra") p.enough = false; }
     else if (this.phase === "write") { if (m.do === "lie") this.lie(p, m.text, m.turn, m.more); if (m.do === "nohelp") { p.enoughHelp = true; for (const o of this.players) for (const t of o.tasks) if (t.ghost === p.id && t.text === null) t.ghost = 0; } }
     else if (this.phase === "vote") { if (m.do === "vote") this.vote(p, m.id); } else this.play?.(p, m);
     this.settle();
@@ -164,7 +165,7 @@ export class Round {
   view(id = 0) {
     const tv = id === 0, me = this.player(id), t = this.turn, v = { phase: this.phase, stage: this.stage, left: this.end ? this.end - this.now() : 0, captain: this.captain, me: id, at: this.at, of: this.turns.length,
       players: this.players.map((p) => ({ id: p.id, name: p.name, color: p.color, bot: p.bot, online: p.online, rev: p.rev, has: !!p.puppet, rumor: p.rumor, asked: p.asked, said: !!p.said, ...(this.scored() || tv ? { score: p.score } : {}), ...this.doing(p) })) };
-    if (tv) v.puppets = Object.fromEntries(this.players.map((p) => [p.id, p.puppet]));
+    if (this.xmas) v.xmas = true; if (tv) v.puppets = Object.fromEntries(this.players.map((p) => [p.id, p.puppet]));
     if (me && this.phase === "confess") Object.assign(v, { q: me.q, ask: this.Q(me.q)[0], asker: this.asker(me.q), count: me.slips.length, goal: this.goal, resting: this.confessed(me) });
     if (me && this.phase === "write") { const own = this.task(me), k = own || this.help(me), asks = [...new Set(me.tasks.map((z) => z.turn))]; if (k) { const x = this.turns[k.turn], mine = !!own && !!k.self; v.task = { turn: k.turn, key: me.tasks.filter((z) => z.text).length + "-" + k.turn + "-" + me.helps, self: mine, ...(mine ? { real: x.truth, blanks: this.blanks(me, k.turn).length } : {}), who: x.who, ask: own && k.self ? this.Q(x.q)[0] : this.ask(x.q, this.player(x.who)), n: asks.filter((i) => !me.tasks.some((z) => z.turn === i && z.text === null)).length + 1, of: asks.length, help: own ? 0 : this.owner(k).id }; } v.covered = me.tasks.filter((z) => z.ghost).map((z) => z.ghost); }
     if (t && ["vote", "reveal"].includes(this.phase)) {
