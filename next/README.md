@@ -22,4 +22,4 @@ Writing questions: ask about something that really happened, keep it plain, and 
 | `music.js`, `instruments.js` | Which tune goes with which screen, and a built-in band that plays them if a recording won't load |
 | `sound.js`, `effects.js`, `picks.js` | Noises. The recorded ones are cut into `assets/sounds.mp3` by `pick.mjs`; `effects.js` stands in if that file can't load |
 
-Checks: `node --test next/round.test.js next/night.test.js` for the rules. `node next/play.test.js "" family` (or `solo`, `pair`, `trio`, `eight`) plays a night in Edge with simulated phones; add `1` or `2` for just half of it. Each half takes one to two and a half minutes. Run at most two at once.
+Checks: `node --test next/round.test.js next/night.test.js` for the rules. `node next/play.test.js "" family` (or `solo`, `bot`, `pair`, `trio`, `eight`) plays a night in Edge with simulated phones; add `1` or `2` for just half of it. Each half takes one to two and a half minutes. Run at most two at once.

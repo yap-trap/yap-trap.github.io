@@ -78,16 +78,21 @@ export class Round {
   // quick writers cover for whoever has the most left; the points still go to the slow writer
   help(p) {
     const mine = this.players.flatMap((o) => o.tasks).find((t) => t.ghost === p.id && t.text === null); if (mine) return mine;
+    if (this.players.length === 2) return null; // the only one who could help is the one who has to guess
     if (p.bot || p.enoughHelp || p.helps >= 2 || this.task(p)) return null;
     const slow = this.players.filter((o) => o !== p && !o.bot).map((o) => [o, o.tasks.filter((t) => t.text === null && !t.ghost)]).filter(([, l]) => l.length >= 2).sort((a, b) => b[1].length - a[1].length);
     for (const [, l] of slow) { const t = [...l].reverse().find((x) => this.turns[x.turn].who !== p.id && !p.tasks.some((m) => m.turn === x.turn)); if (t) { t.ghost = p.id; p.helps++; return t; } }
     return null;
   }
   owner(task) { return this.players.find((p) => p.tasks.includes(task)); }
-  lie(p, text, turn) {
-    text = tidy(text); if (text.replace(/[^\p{L}\p{N}]/gu, "").length < 2) fail("Write a little more.");
-    const t = this.task(p) || this.help(p); if (!t) return; if (turn !== undefined && t.turn !== turn) return; t.text = text; if (!this.task(p)) this.help(p);
+  // more: with two people, both lies about yourself come in together
+  lie(p, text, turn, more) {
+    const l = [text, ...(more === undefined ? [] : [more])].map(tidy); if (l.some((x) => x.replace(/[^\p{L}\p{N}]/gu, "").length < 2)) fail("Write a little more.");
+    const t = this.task(p) || this.help(p); if (!t) return; if (turn !== undefined && t.turn !== turn) return; const x = this.turns[t.turn], had = p.tasks.filter((k) => k.turn === t.turn && k.text).map((k) => k.text);
+    if (x.who === p.id) { if (l.some((a) => key(a) === key(x.truth))) fail("That's your real answer. Write a lie."); if (new Set([...had, ...l].map(key)).size < had.length + l.length) fail("Make them two different lies."); }
+    t.text = l[0]; if (l[1]) { const b = this.blanks(p, t.turn)[0]; if (b) b.text = l[1]; } if (!this.task(p)) this.help(p);
   }
+  blanks(p, turn) { return p.tasks.filter((k) => k.turn === turn && k.text === null && !k.ghost); }
   written(p) { return !p.tasks.some((t) => t.text === null && !t.ghost); }
   // a helper never holds up the room: once the owner has caught up, an unfinished favour goes back to them
   reclaim() { for (const p of this.players) if (!this.task(p)) for (const t of p.tasks) if (t.text === null) t.ghost = 0; }
@@ -134,7 +139,7 @@ export class Round {
     else if (m.do === "next") { only(); if (m.stage !== undefined && m.stage !== this.stage) return; if (this.phase === "confess") this.toWrite(); else if (this.phase === "write") this.toVote(); else if (this.phase === "vote") this.toReveal(); else if (this.phase === "reveal") this.toVote(); else this.step?.(); }
     else if (!p) return;
     else if (this.phase === "confess") { if (m.do === "slip" && m.q === p.q) this.slip(p, m.text); if (m.do === "swap" && m.q === p.q) this.draw(p); if (m.do === "enough") p.slips.length ? (p.enough = true) : fail("Write one first."); if (m.do === "extra") p.enough = false; }
-    else if (this.phase === "write") { if (m.do === "lie") this.lie(p, m.text, m.turn); if (m.do === "nohelp") { p.enoughHelp = true; for (const o of this.players) for (const t of o.tasks) if (t.ghost === p.id && t.text === null) t.ghost = 0; } }
+    else if (this.phase === "write") { if (m.do === "lie") this.lie(p, m.text, m.turn, m.more); if (m.do === "nohelp") { p.enoughHelp = true; for (const o of this.players) for (const t of o.tasks) if (t.ghost === p.id && t.text === null) t.ghost = 0; } }
     else if (this.phase === "vote") { if (m.do === "vote") this.vote(p, m.id); } else this.play?.(p, m);
     this.settle();
   }
@@ -161,7 +166,7 @@ export class Round {
       players: this.players.map((p) => ({ id: p.id, name: p.name, color: p.color, bot: p.bot, online: p.online, rev: p.rev, has: !!p.puppet, rumor: p.rumor, asked: p.asked, said: !!p.said, ...(this.scored() || tv ? { score: p.score } : {}), ...this.doing(p) })) };
     if (tv) v.puppets = Object.fromEntries(this.players.map((p) => [p.id, p.puppet]));
     if (me && this.phase === "confess") Object.assign(v, { q: me.q, ask: this.Q(me.q)[0], asker: this.asker(me.q), count: me.slips.length, goal: this.goal, resting: this.confessed(me) });
-    if (me && this.phase === "write") { const own = this.task(me), k = own || this.help(me); if (k) { const x = this.turns[k.turn]; v.task = { turn: k.turn, key: me.tasks.filter((z) => z.text).length + "-" + k.turn + "-" + me.helps, self: !!own && !!k.self, who: x.who, ask: own && k.self ? this.Q(x.q)[0] : this.ask(x.q, this.player(x.who)), n: me.tasks.filter((z) => z.text).length + 1, of: me.tasks.length, help: own ? 0 : this.owner(k).id }; } v.covered = me.tasks.filter((z) => z.ghost).map((z) => z.ghost); }
+    if (me && this.phase === "write") { const own = this.task(me), k = own || this.help(me), asks = [...new Set(me.tasks.map((z) => z.turn))]; if (k) { const x = this.turns[k.turn], mine = !!own && !!k.self; v.task = { turn: k.turn, key: me.tasks.filter((z) => z.text).length + "-" + k.turn + "-" + me.helps, self: mine, ...(mine ? { real: x.truth, blanks: this.blanks(me, k.turn).length } : {}), who: x.who, ask: own && k.self ? this.Q(x.q)[0] : this.ask(x.q, this.player(x.who)), n: asks.filter((i) => !me.tasks.some((z) => z.turn === i && z.text === null)).length + 1, of: asks.length, help: own ? 0 : this.owner(k).id }; } v.covered = me.tasks.filter((z) => z.ghost).map((z) => z.ghost); }
     if (t && ["vote", "reveal"].includes(this.phase)) {
       const show = this.phase === "reveal"; v.turn = { who: t.who, ask: this.ask(t.q, this.player(t.who)), options: t.options.map((o) => ({ id: o.id, text: o.text, ...(me ? { mine: o.by.includes(id) || o.help.includes(id) } : {}), ...(show ? { truth: !!o.truth, by: o.by, help: o.help, house: !!o.house, votes: o.votes } : {}) })) };
       if (me && !show) Object.assign(v.turn, { can: this.choices(me).map((o) => o.id), pick: id === t.who ? t.wish : (t.votes[id] ?? null), lucky: t.lucky.includes(id) });
